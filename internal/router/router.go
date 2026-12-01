@@ -444,6 +444,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				evaluations.DELETE("/runs/:run_id", r.evaluationHandler.DeleteEvaluationRun)
 				evaluations.GET("/runs/:run_id/results", r.evaluationHandler.GetEvaluationRunResults)
 				evaluations.GET("/runs/:run_id/recommendations", r.evaluationHandler.GetEvaluationRecommendations)
+				evaluations.POST("/runs/:run_id/judge", r.evaluationHandler.JudgeEvaluationRun)
 			}
 
 			files := v1.Group("/files", ToggleFile())

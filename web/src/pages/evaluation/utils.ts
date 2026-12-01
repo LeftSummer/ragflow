@@ -173,6 +173,11 @@ export const RetrievalMetricKeys = [
   'avg_mrr',
 ] as const;
 
+export const JudgeMetricKeys = [
+  'avg_faithfulness',
+  'avg_answer_relevancy',
+] as const;
+
 const MetricLabelKeys: Record<string, string> = {
   avg_precision: 'precision',
   avg_recall: 'recall',
@@ -180,17 +185,24 @@ const MetricLabelKeys: Record<string, string> = {
   avg_hit_rate: 'hitRate',
   avg_mrr: 'mrr',
   avg_execution_time: 'executionTime',
+  avg_faithfulness: 'faithfulness',
+  avg_answer_relevancy: 'answerRelevancy',
   precision: 'precision',
   recall: 'recall',
   f1_score: 'f1Score',
   hit_rate: 'hitRate',
   mrr: 'mrr',
+  faithfulness: 'faithfulness',
+  answer_relevancy: 'answerRelevancy',
   answer_length: 'answerLength',
   has_answer: 'hasAnswer',
   total_cases: 'totalCases',
   total_tokens: 'totalTokens',
   prompt_tokens: 'promptTokens',
   completion_tokens: 'completionTokens',
+  judge_total_tokens: 'judgeTokens',
+  judge_prompt_tokens: 'judgeTokens',
+  judge_completion_tokens: 'judgeTokens',
 };
 
 const PercentageMetricKeys = new Set([
@@ -198,16 +210,21 @@ const PercentageMetricKeys = new Set([
   'avg_recall',
   'avg_f1_score',
   'avg_hit_rate',
+  'avg_faithfulness',
+  'avg_answer_relevancy',
   'precision',
   'recall',
   'f1_score',
   'hit_rate',
+  'faithfulness',
+  'answer_relevancy',
 ]);
 
 export const metricLabelKey = (key: string) =>
   MetricLabelKeys[key] ?? key.replace(/^avg_/, '').replaceAll('_', ' ');
 
-export const formatMetricValue = (key: string, value: number) => {
+export const formatMetricValue = (key: string, value: number | string) => {
+  if (typeof value !== 'number') return String(value);
   if (PercentageMetricKeys.has(key)) return `${(value * 100).toFixed(1)}%`;
   if (key.includes('execution_time')) return `${value.toFixed(2)}s`;
   if (key === 'mrr' || key === 'avg_mrr') return value.toFixed(3);

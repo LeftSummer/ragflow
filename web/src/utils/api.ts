@@ -484,6 +484,8 @@ const apiEndpoints = {
     `${restAPIv1}/evaluations/runs/${runId}/results`,
   getEvaluationRecommendations: (runId: string) =>
     `${restAPIv1}/evaluations/runs/${runId}/recommendations`,
+  judgeEvaluationRun: (runId: string) =>
+    `${restAPIv1}/evaluations/runs/${runId}/judge`,
 
   // memory
   createMemory: `${restAPIv1}/memories`,

@@ -324,11 +324,18 @@ export const useStartEvaluationRun = (datasetId: string) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { dialog_id: string; name?: string }) => {
+    mutationFn: async (body: {
+      dialog_id: string;
+      name?: string;
+      enable_judge?: boolean;
+      judge_model?: string;
+    }) => {
       const { data: response } = await evaluationService.startEvaluationRun({
         datasetId,
         dialog_id: body.dialog_id,
         name: body.name,
+        enable_judge: body.enable_judge,
+        judge_model: body.judge_model,
       });
       if (response.code !== 0) {
         throw new Error(response.message);
@@ -339,6 +346,35 @@ export const useStartEvaluationRun = (datasetId: string) => {
       message.success(t('evaluation.runStarted'));
       queryClient.invalidateQueries({
         queryKey: EvaluationKeys.Runs(datasetId),
+      });
+    },
+  });
+};
+
+export const useJudgeEvaluationRun = (datasetId: string, runId: string) => {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { model?: string; force?: boolean }) => {
+      const { data: response } = await evaluationService.judgeEvaluationRun({
+        runId,
+        ...body,
+      });
+      if (response.code !== 0) {
+        throw new Error(response.message);
+      }
+      return response.data as { run: IEvaluationRun; judged: number };
+    },
+    onSuccess: (result) => {
+      message.success(t('evaluation.judgeFinished', { count: result.judged }));
+      queryClient.invalidateQueries({
+        queryKey: EvaluationKeys.Runs(datasetId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: EvaluationKeys.Results(runId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: EvaluationKeys.Recommendations(runId),
       });
     },
   });

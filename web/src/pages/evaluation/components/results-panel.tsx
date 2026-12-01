@@ -34,6 +34,7 @@ import {
   useFetchEvaluationCases,
   useFetchEvaluationRecommendations,
   useFetchEvaluationRunResults,
+  useJudgeEvaluationRun,
 } from '@/hooks/use-evaluation-request';
 import type {
   IEvaluationCase,
@@ -46,6 +47,7 @@ import {
   ChevronRight,
   Eye,
   RefreshCw,
+  Scale,
   Square,
   Trash2,
 } from 'lucide-react';
@@ -53,6 +55,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   formatMetricValue,
+  JudgeMetricKeys,
   metricLabelKey,
   recommendationDescriptionKey,
   recommendationIssueKey,
@@ -109,6 +112,10 @@ export function ResultsPanel({ datasetId, run, caseCount }: Props) {
   );
   const { mutate: cancelRun, isPending: cancellingRun } =
     useCancelEvaluationRun(datasetId);
+  const { mutate: judgeRun, isPending: judgingRun } = useJudgeEvaluationRun(
+    datasetId,
+    run.id,
+  );
   const { mutate: deleteRun, isPending: deletingRun } =
     useDeleteEvaluationRun(datasetId);
   const { refetch: refetchCases } = casesQuery;
@@ -197,6 +204,9 @@ export function ResultsPanel({ datasetId, run, caseCount }: Props) {
   const handleCancelRun = useCallback(() => {
     cancelRun(run.id);
   }, [cancelRun, run.id]);
+  const handleJudgeRun = useCallback(() => {
+    judgeRun({});
+  }, [judgeRun]);
   const handleOpenDeleteRun = useCallback(() => {
     setConfirmingDeleteRun(true);
   }, []);
@@ -259,6 +269,23 @@ export function ResultsPanel({ datasetId, run, caseCount }: Props) {
                 {t('evaluation.cancelRun')}
               </Button>
             )}
+            {run.status === 'COMPLETED' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleJudgeRun}
+                disabled={judgingRun}
+              >
+                {judgingRun ? (
+                  <RefreshCw className="size-3.5 animate-spin" />
+                ) : (
+                  <Scale className="size-3.5" />
+                )}
+                {judgingRun
+                  ? t('evaluation.judging')
+                  : t('evaluation.runJudge')}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -306,8 +333,12 @@ export function ResultsPanel({ datasetId, run, caseCount }: Props) {
           </p>
         )}
 
-        <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {[...RetrievalMetricKeys, 'avg_execution_time'].map((key) => (
+        <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-8">
+          {[
+            ...RetrievalMetricKeys,
+            ...JudgeMetricKeys,
+            'avg_execution_time',
+          ].map((key) => (
             <div
               key={key}
               className="min-w-0 rounded-lg border border-border bg-bg-card p-4"

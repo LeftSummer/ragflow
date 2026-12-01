@@ -90,6 +90,10 @@ const methods = {
       api.getEvaluationRecommendations(runIdFrom(param)),
     method: 'get',
   },
+  judgeEvaluationRun: {
+    url: (param: RunIdParam) => api.judgeEvaluationRun(runIdFrom(param)),
+    method: 'post',
+  },
 } as const;
 
 const evaluationService = registerNextServer<keyof typeof methods>(methods);

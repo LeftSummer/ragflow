@@ -19,6 +19,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -429,8 +430,10 @@ func (h *EvaluationHandler) ListEvaluationRuns(c *gin.Context) {
 }
 
 type startEvaluationRunRequest struct {
-	DialogID string `json:"dialog_id"`
-	Name     string `json:"name"`
+	DialogID    string `json:"dialog_id"`
+	Name        string `json:"name"`
+	EnableJudge bool   `json:"enable_judge,omitempty"`
+	JudgeModel  string `json:"judge_model,omitempty"`
 }
 
 // StartEvaluationRun start a new evaluation run
@@ -453,7 +456,11 @@ func (h *EvaluationHandler) StartEvaluationRun(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	runID, err := h.evaluationService.StartRun(ctx, datasetID, req.DialogID, req.Name)
+	var judge *service.EvaluationJudgeOptions
+	if req.EnableJudge || strings.TrimSpace(req.JudgeModel) != "" {
+		judge = &service.EvaluationJudgeOptions{Enabled: true, Model: strings.TrimSpace(req.JudgeModel)}
+	}
+	runID, err := h.evaluationService.StartRun(ctx, datasetID, req.DialogID, req.Name, judge)
 	if err != nil {
 		respondEvaluationError(c, err)
 		return
@@ -595,4 +602,34 @@ func (h *EvaluationHandler) GetEvaluationRecommendations(c *gin.Context) {
 		recommendations = []service.EvaluationRecommendation{}
 	}
 	common.RespondSuccess(c, gin.H{"recommendations": recommendations}, "success")
+}
+
+// JudgeEvaluationRun backfills LLM-judge metrics for a finished run
+// @Summary Judge Evaluation Run
+// @Description Compute faithfulness and answer relevancy for stored results of a finished run without re-running retrieval or generation
+// @Tags evaluation
+// @Accept json
+// @Produce json
+// @Param run_id path string true "evaluation run id"
+// @Param request body service.EvaluationJudgeInput false "judge options"
+// @Router /api/v1/evaluations/runs/{run_id}/judge [post]
+func (h *EvaluationHandler) JudgeEvaluationRun(c *gin.Context) {
+	runID, ok := evaluationRunID(c)
+	if !ok {
+		return
+	}
+	var req service.EvaluationJudgeInput
+	if c.Request.ContentLength > 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			common.Respond(c, http.StatusOK, common.CodeArgumentError, nil, "Invalid request body: "+err.Error())
+			return
+		}
+	}
+	ctx := c.Request.Context()
+	run, judged, err := h.evaluationService.JudgeRun(ctx, runID, req)
+	if err != nil {
+		respondEvaluationError(c, err)
+		return
+	}
+	common.RespondSuccess(c, gin.H{"run": run, "judged": judged}, "success")
 }

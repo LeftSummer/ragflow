@@ -278,6 +278,12 @@ export default {
       },
       cancelRun: '取消运行',
       runCancelled: '已取消本次测评运行',
+      runJudge: 'LLM 评审',
+      judging: '评审中...',
+      judgeFinished: '已完成 {{count}} 条结果的 LLM 评审评分',
+      enableJudge: 'LLM 评审打分',
+      enableJudgeHint:
+        '勾选后, 每条回答生成完毕即调用大模型评估忠实度与回答相关性, 会额外消耗少量评分 Token.',
       deleteRun: '删除运行',
       deleteRunNamed: '删除运行记录: {{name}}',
       deleteRunTitle: '删除本次测评运行?',
@@ -293,7 +299,7 @@ export default {
       retrievalMetricHint:
         '检索指标统计填写了相关分块 ID 或相关文档 ID 的用例 (两者都有时优先按分块 ID). 显示为 — 表示当前没有可计算的该项指标.',
       answerQualityHint:
-        '参考答案仅用于人工对比, 当前不会自动计算答案正确性或忠实度分数.',
+        '参考答案用于人工对比, 并作为 LLM 相关性评审的依据. 忠实度与回答相关性仅在开启 LLM 评审后才会计算.',
       recommendations: '优化建议',
       loadingRecommendations: '正在加载优化建议...',
       noRecommendations: '当前规则未给出优化建议, 仍建议结合逐条结果人工检查.',
@@ -337,17 +343,24 @@ export default {
         totalTokens: '总 Token',
         promptTokens: '输入 Token',
         completionTokens: '输出 Token',
+        faithfulness: '忠实度',
+        answerRelevancy: '回答相关性',
+        judgeTokens: '评审 Token',
       },
       recommendation: {
         issue: {
           lowPrecision: '精确率偏低',
           lowRecall: '召回率偏低',
           slowResponseTime: '响应时间偏长',
+          lowFaithfulness: '幻觉风险',
+          lowAnswerRelevancy: '回答相关性偏低',
         },
         description: {
           manyIrrelevantChunks: '检索结果中包含较多不相关分块.',
           missingRelevantChunks: '检索结果遗漏了部分相关分块.',
           slowResponseTime: '平均响应时间为 {{time}} 秒.',
+          unsupportedClaims: '模型回答中包含检索分块无法支撑的内容.',
+          offTopicAnswers: '回答经常没有命中问题真正想问的内容.',
         },
         suggestion: {
           increaseSimilarityThreshold: '提高相似度阈值, 过滤不相关分块.',
@@ -359,6 +372,12 @@ export default {
           checkChunkSize: '检查分块大小是否过大或过小.',
           optimizeEmbeddingModel: '优化嵌入模型选择.',
           cacheFrequentQuestions: '考虑缓存高频问题.',
+          strengthenGroundingPrompt:
+            '收紧系统提示词, 要求严格依据检索分块作答.',
+          improveAnswerPrompt: '在系统提示词中补充问题意图识别指引.',
+          enableQueryRewriting: '对复合问题启用多轮查询改写.',
+          reviewLowRelevancyCases:
+            '复核回答相关性偏低的用例, 排查提示词覆盖缺口.',
         },
       },
     },

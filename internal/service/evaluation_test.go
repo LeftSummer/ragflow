@@ -401,7 +401,7 @@ func TestEvaluationStartRunQuoteEnabledAndSnapshots(t *testing.T) {
 	createEvaluationTestDialog(t, "dialog-2", "tenant-1")
 
 	// Starting a run on an empty dataset must fail synchronously.
-	if _, err := svc.StartRun(ctx, datasetID, "dialog-2", "empty"); !errors.Is(err, ErrEvaluationArgument) {
+	if _, err := svc.StartRun(ctx, datasetID, "dialog-2", "empty", nil); !errors.Is(err, ErrEvaluationArgument) {
 		t.Fatalf("empty dataset StartRun error = %v, want argument error", err)
 	}
 
@@ -410,7 +410,7 @@ func TestEvaluationStartRunQuoteEnabledAndSnapshots(t *testing.T) {
 		t.Fatalf("AddCase: %v", err)
 	}
 
-	runID, err := svc.StartRun(ctx, datasetID, "dialog-2", "nightly")
+	runID, err := svc.StartRun(ctx, datasetID, "dialog-2", "nightly", nil)
 	if err != nil {
 		t.Fatalf("StartRun: %v", err)
 	}
@@ -469,7 +469,7 @@ func TestEvaluationPipelineErrorAnswerFailsRun(t *testing.T) {
 	}
 	createEvaluationTestDialog(t, "dialog-1", "tenant-1")
 
-	runID, err := svc.StartRun(ctx, datasetID, "dialog-1", "err-run")
+	runID, err := svc.StartRun(ctx, datasetID, "dialog-1", "err-run", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -542,7 +542,7 @@ func TestEvaluationCancelAndDeleteRun(t *testing.T) {
 	_, _ = svc.AddCase(ctx, datasetID, "q2", nil, nil, nil, nil)
 	createEvaluationTestDialog(t, "dialog-1", "tenant-1")
 
-	runID, err := svc.StartRun(ctx, datasetID, "dialog-1", "cancel-me")
+	runID, err := svc.StartRun(ctx, datasetID, "dialog-1", "cancel-me", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

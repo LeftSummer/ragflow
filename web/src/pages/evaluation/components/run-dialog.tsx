@@ -10,6 +10,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spin } from '@/components/ui/spin';
+import { Switch } from '@/components/ui/switch';
 import {
   useFetchEvaluationAssistants,
   useStartEvaluationRun,
@@ -43,6 +44,7 @@ export function RunDialog({
   const { t } = useTranslation();
   const [chatId, setChatId] = useState('');
   const [name, setName] = useState('');
+  const [enableJudge, setEnableJudge] = useState(false);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, { wait: 300 });
   const {
@@ -69,6 +71,7 @@ export function RunDialog({
     if (visible) return;
     setChatId('');
     setName('');
+    setEnableJudge(false);
     setSearch('');
   }, [visible]);
 
@@ -118,6 +121,7 @@ export function RunDialog({
       {
         dialog_id: chatId,
         name: name.trim() || dayjs().format('YYYY-MM-DD HH:mm:ss'),
+        enable_judge: enableJudge,
       },
       {
         onSuccess: (result) => {
@@ -263,6 +267,22 @@ export function RunDialog({
             <p className="text-xs text-text-secondary">
               {t('evaluation.runNameHint')}
             </p>
+          </div>
+
+          <div className="flex items-start justify-between gap-3 rounded-md border border-border p-3">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="evaluation-enable-judge">
+                {t('evaluation.enableJudge')}
+              </Label>
+              <p className="text-xs text-text-secondary">
+                {t('evaluation.enableJudgeHint')}
+              </p>
+            </div>
+            <Switch
+              id="evaluation-enable-judge"
+              checked={enableJudge}
+              onCheckedChange={setEnableJudge}
+            />
           </div>
 
           <p className="rounded-md bg-bg-card p-3 text-xs leading-5 text-text-secondary">

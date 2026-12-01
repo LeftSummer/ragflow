@@ -46,7 +46,7 @@ export interface IEvaluationResult {
   reference_answer?: string;
   generated_answer: string;
   retrieved_chunks: Record<string, unknown>[];
-  metrics: Record<string, number>;
+  metrics: Record<string, number | string>;
   execution_time: number;
   token_usage?: Record<string, unknown>;
   error_message?: string;

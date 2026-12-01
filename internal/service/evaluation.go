@@ -72,6 +72,7 @@ type evaluationChatRunner interface {
 type EvaluationService struct {
 	chatDAO           *dao.ChatSessionDAO
 	pipeline          evaluationChatRunner
+	judge             evaluationJudgeRunner
 	instanceID        string
 	caseTimeout       time.Duration
 	heartbeatInterval time.Duration
@@ -84,7 +85,9 @@ type EvaluationService struct {
 
 // NewEvaluationService creates the evaluation service with the production chat pipeline.
 func NewEvaluationService() *EvaluationService {
-	return newEvaluationServiceWithRunner(NewChatPipelineService())
+	svc := newEvaluationServiceWithRunner(NewChatPipelineService())
+	svc.judge = newProductionEvaluationJudge()
+	return svc
 }
 
 func newEvaluationServiceWithRunner(runner evaluationChatRunner) *EvaluationService {
@@ -606,7 +609,7 @@ func (s *EvaluationService) DeleteRun(ctx context.Context, runID string) error {
 
 // StartRun snapshots the dialog configuration and executes the evaluation in
 // the background, returning the new run ID.
-func (s *EvaluationService) StartRun(ctx context.Context, datasetID, dialogID, name string) (string, error) {
+func (s *EvaluationService) StartRun(ctx context.Context, datasetID, dialogID, name string, judge *EvaluationJudgeOptions) (string, error) {
 	userID, tenantID := evaluationIdentity(ctx)
 	if _, err := s.GetDataset(ctx, datasetID); err != nil {
 		return "", err
@@ -638,6 +641,12 @@ func (s *EvaluationService) StartRun(ctx context.Context, datasetID, dialogID, n
 	snapshot, err := chatConfigSnapshot(dialog)
 	if err != nil {
 		return "", err
+	}
+	if judge != nil && judge.Enabled {
+		snapshot["judge_enabled"] = true
+		if judge.Model != "" {
+			snapshot["judge_model"] = judge.Model
+		}
 	}
 	now := time.Now().UnixMilli()
 	runID := common.GenerateUUID()
@@ -671,7 +680,7 @@ func (s *EvaluationService) StartRun(ctx context.Context, datasetID, dialogID, n
 			s.activeRuns.Delete(runID)
 			runCancel()
 		}()
-		s.executeEvaluation(runCtx, runID, datasetID, dialog)
+		s.executeEvaluation(runCtx, runID, datasetID, dialog, judge)
 	}()
 	return runID, nil
 }
@@ -739,7 +748,7 @@ func (s *EvaluationService) isRunCancelled(ctx context.Context, runID string) bo
 	return status == entity.EvaluationRunStatusCancelled
 }
 
-func (s *EvaluationService) executeEvaluation(ctx context.Context, runID, datasetID string, dialog *entity.Chat) {
+func (s *EvaluationService) executeEvaluation(ctx context.Context, runID, datasetID string, dialog *entity.Chat, judge *EvaluationJudgeOptions) {
 	defer func() {
 		if r := recover(); r != nil {
 			common.Error(fmt.Sprintf("evaluation: run %s panicked", runID), fmt.Errorf("%v", r))
@@ -772,6 +781,10 @@ func (s *EvaluationService) executeEvaluation(ctx context.Context, runID, datase
 
 	var cases []entity.EvaluationCase
 	if err := dao.DB.WithContext(ctx).Where("dataset_id = ?", datasetID).Order("create_time ASC").Find(&cases).Error; err != nil {
+		if ctx.Err() != nil {
+			s.finishRun(context.Background(), runID, entity.EvaluationRunStatusCancelled, nil, 0, "evaluation run cancelled")
+			return
+		}
 		common.Error("evaluation: list cases failed", err, zap.String("run_id", runID))
 		s.finishRun(context.Background(), runID, entity.EvaluationRunStatusFailed, nil, 0, err.Error())
 		return
@@ -820,7 +833,7 @@ func (s *EvaluationService) executeEvaluation(ctx context.Context, runID, datase
 			caseTimeout = defaultCaseTimeout
 		}
 		caseCtx, caseCancel := context.WithTimeout(ctx, caseTimeout)
-		result, err := s.evaluateCase(caseCtx, runID, &cases[i], dialog)
+		result, err := s.evaluateCase(caseCtx, runID, &cases[i], dialog, judge)
 		caseCancel()
 		if err != nil {
 			if ctx.Err() != nil {
@@ -847,7 +860,7 @@ func (s *EvaluationService) executeEvaluation(ctx context.Context, runID, datase
 	s.finishRun(context.Background(), runID, entity.EvaluationRunStatusCompleted, results, failedCases, "")
 }
 
-func (s *EvaluationService) evaluateCase(ctx context.Context, runID string, testCase *entity.EvaluationCase, dialog *entity.Chat) (*entity.EvaluationResult, error) {
+func (s *EvaluationService) evaluateCase(ctx context.Context, runID string, testCase *entity.EvaluationCase, dialog *entity.Chat, judge *EvaluationJudgeOptions) (*entity.EvaluationResult, error) {
 	messages := []map[string]interface{}{{"role": "user", "content": testCase.Question}}
 	start := time.Now()
 	final, err := s.runPipelineTurn(ctx, dialog, messages)
@@ -877,6 +890,16 @@ func (s *EvaluationService) evaluateCase(ctx context.Context, runID string, test
 	relevantDocIDs := fromJSONSlice(testCase.RelevantDocIDs)
 	metrics := computeEvaluationMetrics(final.Answer, chunkIDs, relevantChunkIDs, docIDs, relevantDocIDs)
 	tokenUsage := evaluationTokenUsage(final)
+
+	if judge != nil && judge.Enabled {
+		scores, tokens, judgeErrs := judgeOneResult(ctx, s.judge, evaluationJudgeModelRef(judge, dialog),
+			testCase.Question, final.Answer, chunks, testCase.ReferenceAnswer)
+		metrics, tokenUsage = applyJudgeScores(metrics, tokenUsage, scores, tokens)
+		for _, msg := range judgeErrs {
+			common.Error("evaluation: judge metric failed", errors.New(msg),
+				zap.String("run_id", runID), zap.String("case_id", testCase.ID))
+		}
+	}
 
 	result := &entity.EvaluationResult{
 		ID:              common.GenerateUUID(),
@@ -1086,6 +1109,7 @@ func summarizeEvaluationResults(results []entity.EvaluationResult) entity.JSONMa
 	}
 	sums := map[string]float64{}
 	counts := map[string]int{}
+	tokenSums := map[string]float64{}
 	var totalExecution float64
 	for i := range results {
 		totalExecution += results[i].ExecutionTime
@@ -1097,10 +1121,21 @@ func summarizeEvaluationResults(results []entity.EvaluationResult) entity.JSONMa
 			sums[key] += number
 			counts[key]++
 		}
+		for key, value := range results[i].TokenUsage {
+			if number, ok := common.ToFloat(value); ok {
+				tokenSums[key] += number
+			}
+		}
 	}
 	summary := entity.JSONMap{
-		"total_cases":        len(results),
-		"avg_execution_time": totalExecution / float64(len(results)),
+		"total_cases":             len(results),
+		"avg_execution_time":      totalExecution / float64(len(results)),
+		"total_prompt_tokens":     tokenSums["prompt_tokens"],
+		"total_completion_tokens": tokenSums["completion_tokens"],
+		"total_tokens":            tokenSums["total_tokens"],
+	}
+	if judgeTokens := tokenSums[evaluationJudgeTotalTokensKey]; judgeTokens > 0 {
+		summary["total_judge_tokens"] = judgeTokens
 	}
 	for key, sum := range sums {
 		summary["avg_"+key] = sum / float64(counts[key])
@@ -1198,6 +1233,44 @@ func buildEvaluationRecommendations(summary entity.JSONMap) []EvaluationRecommen
 				"lowerSimilarityThreshold",
 				"enableHybridSearch",
 				"checkChunkSize",
+			},
+		})
+	}
+	if numeric("avg_faithfulness", 1.0) < 0.7 {
+		recommendations = append(recommendations, EvaluationRecommendation{
+			Issue:           "Hallucination Risk",
+			IssueCode:       "lowFaithfulness",
+			Severity:        "high",
+			Description:     "Generated answers contain claims unsupported by the retrieved chunks",
+			DescriptionCode: "unsupportedClaims",
+			Suggestions: []string{
+				"Tighten the system prompt to answer strictly from provided chunks",
+				"Reduce top_n or raise similarity_threshold so less relevant chunks stop leaking in",
+				"Enable reranking to put trustworthy chunks first",
+			},
+			SuggestionCodes: []string{
+				"strengthenGroundingPrompt",
+				"reduceTopK",
+				"enableReranking",
+			},
+		})
+	}
+	if numeric("avg_answer_relevancy", 1.0) < 0.7 {
+		recommendations = append(recommendations, EvaluationRecommendation{
+			Issue:           "Low Answer Relevancy",
+			IssueCode:       "lowAnswerRelevancy",
+			Severity:        "medium",
+			Description:     "Answers often miss what the question actually asks",
+			DescriptionCode: "offTopicAnswers",
+			Suggestions: []string{
+				"Add question-intent guidance to the system prompt",
+				"Enable multi-turn query rewriting for compound questions",
+				"Review cases with low answer_relevancy scores for prompt gaps",
+			},
+			SuggestionCodes: []string{
+				"improveAnswerPrompt",
+				"enableQueryRewriting",
+				"reviewLowRelevancyCases",
 			},
 		})
 	}

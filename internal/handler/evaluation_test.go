@@ -86,6 +86,7 @@ func setupEvaluationHandlerTest(t *testing.T) (*gin.Engine, *service.EvaluationS
 	g.DELETE("/runs/:run_id", h.DeleteEvaluationRun)
 	g.GET("/runs/:run_id/results", h.GetEvaluationRunResults)
 	g.GET("/runs/:run_id/recommendations", h.GetEvaluationRecommendations)
+	g.POST("/runs/:run_id/judge", h.JudgeEvaluationRun)
 	return r, svc
 }
 
@@ -225,5 +226,11 @@ func TestEvaluationHandlerDatasetAndCasesFlow(t *testing.T) {
 	missingResp := doEvalRequest(t, r, http.MethodGet, "/api/v1/evaluations/runs/does-not-exist", nil)
 	if int(missingResp["code"].(float64)) != int(common.CodeNotFound) {
 		t.Fatalf("missing run code = %v, want %d", missingResp["code"], common.CodeNotFound)
+	}
+
+	// Judge backfill on a missing run returns CodeNotFound.
+	judgeResp := doEvalRequest(t, r, http.MethodPost, "/api/v1/evaluations/runs/does-not-exist/judge", map[string]interface{}{})
+	if int(judgeResp["code"].(float64)) != int(common.CodeNotFound) {
+		t.Fatalf("missing run judge code = %v, want %d", judgeResp["code"], common.CodeNotFound)
 	}
 }

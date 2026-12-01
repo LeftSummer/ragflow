@@ -312,6 +312,12 @@ export default {
       },
       cancelRun: 'Cancel run',
       runCancelled: 'Evaluation run cancelled',
+      runJudge: 'LLM review',
+      judging: 'Reviewing...',
+      judgeFinished: 'LLM review scored {{count}} result(s)',
+      enableJudge: 'LLM review scoring',
+      enableJudgeHint:
+        'When enabled, each generated answer is immediately scored by an LLM for faithfulness and answer relevancy. This consumes a small amount of review tokens.',
       deleteRun: 'Delete run',
       deleteRunNamed: 'Delete run: {{name}}',
       deleteRunTitle: 'Delete evaluation run?',
@@ -327,7 +333,7 @@ export default {
       retrievalMetricHint:
         'Retrieval metrics include cases with relevant chunk ids or relevant document ids (chunk ids take precedence). An em dash means the metric is not available.',
       answerQualityHint:
-        'Reference answers are for manual review. Answer correctness and faithfulness are not scored automatically.',
+        'Reference answers are for manual review and ground the LLM relevancy scoring. Faithfulness and answer relevancy appear only when LLM review is enabled.',
       recommendations: 'Recommendations',
       loadingRecommendations: 'Loading recommendations...',
       noRecommendations:
@@ -372,18 +378,27 @@ export default {
         totalTokens: 'Total tokens',
         promptTokens: 'Prompt tokens',
         completionTokens: 'Completion tokens',
+        faithfulness: 'Faithfulness',
+        answerRelevancy: 'Answer relevancy',
+        judgeTokens: 'Review tokens',
       },
       recommendation: {
         issue: {
           lowPrecision: 'Low precision',
           lowRecall: 'Low recall',
           slowResponseTime: 'Slow response time',
+          lowFaithfulness: 'Hallucination risk',
+          lowAnswerRelevancy: 'Low answer relevancy',
         },
         description: {
           manyIrrelevantChunks:
             'The retrieval results contain many irrelevant chunks.',
           missingRelevantChunks: 'The retrieval results miss relevant chunks.',
           slowResponseTime: 'Average response time is {{time}}s.',
+          unsupportedClaims:
+            'Generated answers contain claims the retrieved chunks do not support.',
+          offTopicAnswers:
+            'Answers often miss what the question actually asks.',
         },
         suggestion: {
           increaseSimilarityThreshold:
@@ -398,6 +413,14 @@ export default {
           optimizeEmbeddingModel: 'Optimize embedding model selection.',
           cacheFrequentQuestions:
             'Consider caching frequently asked questions.',
+          strengthenGroundingPrompt:
+            'Tighten the system prompt to answer strictly from the retrieved chunks.',
+          improveAnswerPrompt:
+            'Add question-intent guidance to the system prompt.',
+          enableQueryRewriting:
+            'Enable multi-turn query rewriting for compound questions.',
+          reviewLowRelevancyCases:
+            'Review cases with low answer relevancy for prompt gaps.',
         },
       },
     },
