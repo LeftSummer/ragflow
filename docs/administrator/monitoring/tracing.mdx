@@ -28,7 +28,7 @@ RAGFlow includes a [Langfuse](https://langfuse.com) integration for recording ch
 1. Sign in to your Langfuse dashboard.
 2. Open **Settings ▸ Projects** and either create a new project or select an existing one.
 3. Copy the **Public Key** and **Secret Key**.
-4. Note the Langfuse **host** (e.g. `https://cloud.langfuse.com`). Use the base URL of your own installation if you self-host.
+4. Note the Langfuse **host** (e.g. `https://cloud.langfuse.com`). Use the base URL of your own installation if you self-host. The URL must be reachable from the RAGFlow server; `localhost` refers to RAGFlow's own host or container, not necessarily the Langfuse container.
 
 > The keys are _project-scoped_: one pair of keys is enough for all environments that should write into the same project.
 
@@ -44,21 +44,21 @@ RAGFlow stores the credentials _per tenant_. You can configure them either via t
 4. Click **Save**.
 
 
-Once saved, the Go chat pipeline uses these credentials for chat requests that use a Dataset or web search.
+Once saved, the Go chat pipeline uses these credentials for all chat requests, including chats with Datasets or web search and LLM-only chats. RAGFlow sends tracing data through Langfuse v4's OTLP/HTTP endpoint (`/api/public/otel/v1/traces`).
 
 ---
 
 ## 3. Run a Pipeline and Watch the Traces
 
-1. Send a message through a Chat configured with a Dataset or web search.
-2. Open your Langfuse project ▸ **Traces**.
+1. Send a message through any Chat, with or without a Dataset or web search.
+2. Open your Langfuse project ▸ **Observations**. On Langfuse v4, traces are represented by root observations.
 3. Find the trace named `openai_chat` for the request.
 
 The trace contains:
 
-- One `openai_chat` trace containing the tenant ID as `userId`, the chat ID as `sessionId`, and metadata indicating whether streaming was enabled and how many Datasets were configured.
-- One `chat` generation observation containing the model name and the prompt, citation prompt, and model message list as input.
-- A completion update for that generation containing the recorded output summary and prompt, completion, and total token counts.
+- One root `chat` generation observation associated with the `openai_chat` trace name, the tenant ID as `userId`, the conversation session ID as `sessionId` when available, and metadata indicating whether streaming was enabled and how many Datasets were configured.
+- The generation's model name and its prompt, citation prompt, and model message list as input. LLM-only chats record their system prompt and model messages.
+- The generation's answer and timing summary as output, together with prompt, completion, and total token counts in the same completed observation.
 
 Langfuse delivery runs asynchronously, so a tracing delivery failure does not stop the chat response.
 

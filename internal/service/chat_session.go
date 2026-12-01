@@ -1268,6 +1268,16 @@ func (s *ChatSessionService) ChatCompletions(
 		kwargs[k] = v
 	}
 
+	lfClient := LangfuseClientFromTenant(ctx, dialog.TenantID, dialog.ID, dialog.LLMID)
+	if lfClient != nil {
+		ctx = context.WithValue(ctx, langfuseCtxKey, lfClient)
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			_ = lfClient.Shutdown(shutdownCtx)
+		}()
+	}
+
 	// --- 6. Run pipeline ---
 	if session != nil {
 		updates := map[string]interface{}{"history_update": dao.ConversationHistoryUpdate{Message: requestMsg[len(requestMsg)-1]}}

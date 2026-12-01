@@ -211,7 +211,6 @@ func TestDecorateAnswer_TimerFormatAlwaysEmitted(t *testing.T) {
 		timer,
 		nil, 0.0, false,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -249,7 +248,6 @@ func TestDecorateAnswer_ThinkMarkersPreserved(t *testing.T) {
 		timer,
 		nil, 0.0, false,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -279,7 +277,6 @@ func TestDecorateAnswer_InvalidKeySuffix(t *testing.T) {
 		timer,
 		nil, 0.0, false,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -306,7 +303,6 @@ func TestDecorateAnswer_LeavesCanonicalMarkers(t *testing.T) {
 		timer,
 		nil, 0.0, true,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -333,7 +329,6 @@ func TestDecorateAnswer_RepairNotRunWhenNoQuote(t *testing.T) {
 		timer,
 		nil, 0.0, false,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -373,7 +368,6 @@ func TestDecorateAnswer_RepairRunsWhenQuote(t *testing.T) {
 		timer,
 		nil, 0.0, true, // quote=true
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -411,7 +405,6 @@ func TestDecorateAnswer_CitesThinkBlock(t *testing.T) {
 		timer,
 		nil, 0.0, true,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -448,7 +441,6 @@ func TestDecorateAnswer_PreCheckSkipsInsertCitations(t *testing.T) {
 		timer,
 		nil, 0.0, true,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -832,7 +824,6 @@ func TestDecorateAnswer_VectorStrippedFromReference(t *testing.T) {
 		timer,
 		nil, 0.0, true,
 		nil,
-		"",
 		nil,
 		"",
 		nil,
@@ -859,7 +850,7 @@ func TestDecorateAnswer_QuoteDisabledKeepsChunks(t *testing.T) {
 		"doc_aggs": []interface{}{map[string]interface{}{"doc_id": "d1", "doc_name": "Source"}},
 	}
 	result := s.decorateAnswer(t.Context(), "Answer", kb, "", nil, 0, timer,
-		nil, 0, false, nil, "", nil, "", nil, true)
+		nil, 0, false, nil, nil, "", nil, true)
 	if _, has := result.Reference["doc_aggs"]; has {
 		t.Fatalf("disabled citations must drop doc_aggs: %#v", result.Reference)
 	}

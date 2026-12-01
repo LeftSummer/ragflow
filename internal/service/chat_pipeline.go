@@ -492,13 +492,17 @@ func (s *ChatPipelineService) AsyncChat(
 		common.Info("Phase 3: Setup Langfuse Trace")
 		timer.Enter(common.PhaseCheckLangfuse)
 		var langfuseTraceID string
+		langfuseSessionID := common.SessionIDFromContext(ctx)
+		if langfuseSessionID == "" {
+			langfuseSessionID = chat.ID
+		}
 		if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
 			langfuseTraceID = fmt.Sprintf("trace-%d", time.Now().UnixNano())
 			_ = lfClient.PostTrace(ctx, LangfuseTrace{
 				ID:        langfuseTraceID,
 				Name:      "openai_chat",
 				UserID:    chat.TenantID,
-				SessionID: chat.ID,
+				SessionID: langfuseSessionID,
 				Metadata: map[string]interface{}{
 					"stream":   stream,
 					"kb_count": len(chat.KBIDs),
@@ -1239,37 +1243,30 @@ func (s *ChatPipelineService) AsyncChat(
 		}
 		chatMessages := s.buildChatMessages(prompt+prompt4citation, llmMessages[1:])
 
-		// Langfuse generation start observation.
-		var langfuseGenerationID string
+		// Keep timing and input until completion so v4 receives one immutable observation.
+		var langfuseGeneration *LangfuseGeneration
 		if langfuseTraceID != "" {
 			if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
-				langfuseGenerationID = fmt.Sprintf("gen-%s", langfuseTraceID)
+				langfuseGenerationID := fmt.Sprintf("gen-%s", langfuseTraceID)
 				modelName := ""
 				if llmModelConfig != nil {
 					if mn, ok := llmModelConfig["llm_name"].(string); ok {
 						modelName = mn
 					}
 				}
-				// PostGeneration creates a start-observation span.
-				// Error is non-fatal; end-observation fires regardless.
-				genInput := map[string]interface{}{
-					"prompt":          prompt,
-					"prompt4citation": prompt4citation,
-					"messages":        chatMessages,
-				}
-				if err := lfClient.PostGeneration(ctx, LangfuseGeneration{
+				langfuseGeneration = &LangfuseGeneration{
 					ID:        langfuseGenerationID,
 					TraceID:   langfuseTraceID,
 					Name:      "chat",
 					Model:     modelName,
 					StartTime: time.Now().UTC().Format(time.RFC3339Nano),
-					Input:     genInput,
-				}); err != nil {
-					common.Warn("Langfuse start observation (PostGeneration) failed; continuing without start-side tracing",
-						zap.String("langfuse_trace_id", langfuseTraceID),
-						zap.Error(err))
-					// Keep langfuseGenerationID set so the end
-					// Keep langfuseGenerationID set so end-observation fires.
+					UserID:    chat.TenantID,
+					SessionID: langfuseSessionID,
+					Input: map[string]interface{}{
+						"prompt":          prompt,
+						"prompt4citation": prompt4citation,
+						"messages":        chatMessages,
+					},
 				}
 			}
 		}
@@ -1524,7 +1521,7 @@ func (s *ChatPipelineService) AsyncChat(
 			visibleAnswer := s.extractVisibleAnswer(thinkState.fullText)
 
 			// Pass nil for ttsModel — audio was already produced per-delta.
-			final := s.decorateAnswer(ctx, visibleAnswer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+			final := s.decorateAnswer(ctx, visibleAnswer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, nil, langfuseGeneration, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
 			final.Final = true
 			final.AudioBinary = nil
 			send(final)
@@ -1563,7 +1560,7 @@ func (s *ChatPipelineService) AsyncChat(
 			common.Debug("User: " + userContent + "|Assistant: " + answer)
 
 			// Synthesize TTS for the full answer (non-stream, one-shot).
-			final := s.decorateAnswer(ctx, answer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, ttsModel, langfuseTraceID, llmModelConfig, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
+			final := s.decorateAnswer(ctx, answer, kbinfos, prompt, questions, usedTokenCount, timer, embModel, chat.VectorSimilarityWeight, quote, ttsModel, langfuseGeneration, chat.TenantID, kbTenantIDStrings(kbs), len(knowledges) > 0)
 			final.Final = true
 			sendResult(final)
 		}
@@ -1634,6 +1631,25 @@ func (s *ChatPipelineService) AsyncChatSolo(
 		// Timer brackets the LLM call; other phases are N/A in solo mode.
 		timer := common.NewTimer()
 		timer.Start()
+
+		timer.Enter(common.PhaseCheckLangfuse)
+		var langfuseTraceID string
+		langfuseSessionID := common.SessionIDFromContext(ctx)
+		if langfuseSessionID == "" {
+			langfuseSessionID = chat.ID
+		}
+		if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
+			langfuseTraceID = fmt.Sprintf("trace-%d", time.Now().UnixNano())
+			_ = lfClient.PostTrace(ctx, LangfuseTrace{
+				ID:        langfuseTraceID,
+				Name:      "openai_chat",
+				UserID:    chat.TenantID,
+				SessionID: langfuseSessionID,
+				Metadata:  map[string]interface{}{"stream": stream, "solo": true},
+				Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+			})
+		}
+		timer.Exit(common.PhaseCheckLangfuse)
 
 		sendResult := func(res AsyncChatResult) bool {
 			if ctx.Err() != nil {
@@ -1768,6 +1784,37 @@ func (s *ChatPipelineService) AsyncChatSolo(
 			}
 			m["content"] = content
 			chatMessages = append(chatMessages, modelMessageFromMap(m))
+		}
+
+		var langfuseGeneration *LangfuseGeneration
+		if langfuseTraceID != "" {
+			if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
+				modelName, _ := llmModelConfig["llm_name"].(string)
+				langfuseGeneration = &LangfuseGeneration{
+					ID:        fmt.Sprintf("gen-%s", langfuseTraceID),
+					TraceID:   langfuseTraceID,
+					Name:      "chat",
+					Model:     modelName,
+					StartTime: time.Now().UTC().Format(time.RFC3339Nano),
+					UserID:    chat.TenantID,
+					SessionID: langfuseSessionID,
+					Input: map[string]interface{}{
+						"system":   systemPrompt,
+						"messages": chatMessages,
+					},
+				}
+			}
+		}
+		postLangfuseGeneration := func(output interface{}, usage *LangfuseUsage) {
+			if langfuseGeneration == nil {
+				return
+			}
+			if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
+				langfuseGeneration.EndTime = time.Now().UTC().Format(time.RFC3339Nano)
+				langfuseGeneration.Output = output
+				langfuseGeneration.Usage = usage
+				_ = lfClient.PostGeneration(ctx, *langfuseGeneration)
+			}
 		}
 
 		// 7. Drive the LLM: stream (per-delta with think markers) or non-stream (one-shot).
@@ -1914,6 +1961,21 @@ func (s *ChatPipelineService) AsyncChatSolo(
 			if finalAnswer == "" {
 				finalAnswer = fullAnswer
 			}
+			completionTokens := graph.NumTokensFromString(finalAnswer)
+			promptTokens := 0
+			for _, message := range chatMessages {
+				if content, ok := message.Content.(string); ok {
+					promptTokens += graph.NumTokensFromString(content)
+				}
+			}
+			postLangfuseGeneration(map[string]interface{}{
+				"answer":       finalAnswer,
+				"time_elapsed": timer.Total().Seconds(),
+			}, &LangfuseUsage{
+				PromptTokens:     promptTokens,
+				CompletionTokens: completionTokens,
+				TotalTokens:      promptTokens + completionTokens,
+			})
 			sendResult(AsyncChatResult{
 				Answer:      finalAnswer,
 				Reference:   map[string]interface{}{},
@@ -1938,6 +2000,24 @@ func (s *ChatPipelineService) AsyncChatSolo(
 			if resp.Answer != nil {
 				answer = *resp.Answer
 			}
+			usage := &LangfuseUsage{}
+			if resp.Usage != nil {
+				usage.PromptTokens = resp.Usage.PromptTokens
+				usage.CompletionTokens = resp.Usage.CompletionTokens
+				usage.TotalTokens = resp.Usage.TotalTokens
+			} else {
+				usage.CompletionTokens = graph.NumTokensFromString(answer)
+				for _, message := range chatMessages {
+					if content, ok := message.Content.(string); ok {
+						usage.PromptTokens += graph.NumTokensFromString(content)
+					}
+				}
+				usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+			}
+			postLangfuseGeneration(map[string]interface{}{
+				"answer":       answer,
+				"time_elapsed": timer.Total().Seconds(),
+			}, usage)
 			// Debug log matching Python's dialog_service.py:335-336.
 			userContent := "[content not available]"
 			if len(msg) > 0 {
@@ -3221,8 +3301,7 @@ func (s *ChatPipelineService) decorateAnswer(
 	vectorSimilarityWeight float64,
 	quote bool,
 	ttsModel *modelModule.TTSModel,
-	langfuseTraceID string,
-	llmModelConfig map[string]interface{},
+	langfuseGeneration *LangfuseGeneration,
 	tenantID string,
 	tenantIDs []string,
 	hasKnowledges bool,
@@ -3406,34 +3485,20 @@ func (s *ChatPipelineService) decorateAnswer(
 	audioBinary := s.synthesizeTTS(ctx, ttsModel, think+ans)
 
 	// Langfuse generation end observation.
-	if langfuseTraceID != "" {
+	if langfuseGeneration != nil {
 		if lfClient, ok := ctx.Value(langfuseCtxKey).(*LangfuseClient); ok && lfClient != nil {
-			// Mirrors dialog_service.py:853-854. Python extracts
-			// everything from `### Query:` onwards (the time-elapsed
-			// + token-usage block) and replaces \n with "  \n" for
-			// markdown line breaks.
-			langfuseOutput := langfuseExtractTimeElapsed(timeStats)
-			usage := &LangfuseUsage{
+			langfuseOutput := map[string]interface{}{
+				"answer":       think + ans,
+				"time_elapsed": langfuseExtractTimeElapsed(timeStats),
+			}
+			langfuseGeneration.EndTime = time.Now().UTC().Format(time.RFC3339Nano)
+			langfuseGeneration.Output = langfuseOutput
+			langfuseGeneration.Usage = &LangfuseUsage{
 				PromptTokens:     usedTokenCount,
 				CompletionTokens: tkNum,
 				TotalTokens:      usedTokenCount + tkNum,
 			}
-			modelName := ""
-			if llmModelConfig != nil {
-				if mn, ok := llmModelConfig["llm_name"].(string); ok {
-					modelName = mn
-				}
-			}
-			_ = lfClient.PostGeneration(ctx, LangfuseGeneration{
-				ID:        fmt.Sprintf("gen-%s", langfuseTraceID),
-				TraceID:   langfuseTraceID,
-				Name:      "chat",
-				Model:     modelName,
-				StartTime: time.Now().UTC().Format(time.RFC3339Nano),
-				EndTime:   time.Now().UTC().Format(time.RFC3339Nano),
-				Output:    langfuseOutput,
-				Usage:     usage,
-			})
+			_ = lfClient.PostGeneration(ctx, *langfuseGeneration)
 		}
 	}
 

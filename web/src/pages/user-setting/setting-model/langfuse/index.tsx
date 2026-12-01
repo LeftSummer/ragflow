@@ -41,11 +41,14 @@ export function LangfuseCard() {
   const { data } = useFetchLangfuseConfig();
 
   const handleView = useCallback(() => {
+    if (!data?.host || !data.project_id) return;
+    const host = data.host.replace(/\/+$/, '');
     window.open(
-      `https://cloud.langfuse.com/project/${data?.project_id}`,
+      `${host}/project/${data.project_id}`,
       '_blank',
+      'noopener,noreferrer',
     );
-  }, [data?.project_id]);
+  }, [data]);
 
   return (
     <Card>
