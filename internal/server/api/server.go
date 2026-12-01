@@ -175,6 +175,11 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	compilationTemplateGroupHandler := handler.NewCompilationTemplateGroupHandler(service.NewCompilationTemplateGroupService())
 	datasetArtifactHandler := handler.NewDatasetArtifactHandler(service.NewDatasetArtifactService(), datasetsService, file.NewFileCommitService())
 
+	evaluationService := service.NewEvaluationService()
+	if err := evaluationService.ReconcileStaleRuns(ctx, service.DefaultEvaluationRunStaleAfter); err != nil {
+		common.Error("evaluation: reconcile stale runs failed", err)
+	}
+	evaluationHandler := handler.NewEvaluationHandler(evaluationService)
 	// Initialize router
 	r := router.NewRouter(authHandler,
 		userHandler,
@@ -208,7 +213,8 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		pipelineHandler,
 		compilationTemplateHandler,
 		compilationTemplateGroupHandler,
-		datasetArtifactHandler)
+		datasetArtifactHandler,
+		evaluationHandler)
 
 	// Create Gin engine
 	ginEngine := gin.New()
@@ -369,6 +375,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 			return err
 		}
 	}
+	evaluationService.Shutdown()
 	return runErr
 }
 

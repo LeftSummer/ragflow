@@ -59,6 +59,7 @@ type Router struct {
 	compilationTemplateHandler      *handler.CompilationTemplateHandler
 	compilationTemplateGroupHandler *handler.CompilationTemplateGroupHandler
 	datasetArtifactHandler          *handler.DatasetArtifactHandler
+	evaluationHandler               *handler.EvaluationHandler
 }
 
 // NewRouter create router
@@ -96,6 +97,7 @@ func NewRouter(
 	compilationTemplateHandler *handler.CompilationTemplateHandler,
 	compilationTemplateGroupHandler *handler.CompilationTemplateGroupHandler,
 	datasetArtifactHandler *handler.DatasetArtifactHandler,
+	evaluationHandler *handler.EvaluationHandler,
 ) *Router {
 	return &Router{
 		authHandler:          authHandler,
@@ -132,6 +134,7 @@ func NewRouter(
 		compilationTemplateHandler:      compilationTemplateHandler,
 		compilationTemplateGroupHandler: compilationTemplateGroupHandler,
 		datasetArtifactHandler:          datasetArtifactHandler,
+		evaluationHandler:               evaluationHandler,
 	}
 }
 
@@ -419,6 +422,28 @@ func (r *Router) Setup(engine *gin.Engine) {
 				searches.PUT("/:search_id", r.searchHandler.UpdateSearch)
 				searches.DELETE("/:search_id", r.searchHandler.DeleteSearch)
 				searches.POST("/:search_id/completions", r.searchHandler.Completion)
+			}
+
+			// Evaluation routes
+			evaluations := v1.Group("/evaluations")
+			{
+				evaluations.GET("/datasets", r.evaluationHandler.ListEvaluationDatasets)
+				evaluations.POST("/datasets", r.evaluationHandler.CreateEvaluationDataset)
+				evaluations.GET("/datasets/:dataset_id", r.evaluationHandler.GetEvaluationDataset)
+				evaluations.PUT("/datasets/:dataset_id", r.evaluationHandler.UpdateEvaluationDataset)
+				evaluations.DELETE("/datasets/:dataset_id", r.evaluationHandler.DeleteEvaluationDataset)
+				evaluations.GET("/datasets/:dataset_id/cases", r.evaluationHandler.ListEvaluationCases)
+				evaluations.POST("/datasets/:dataset_id/cases", r.evaluationHandler.AddEvaluationCase)
+				evaluations.POST("/datasets/:dataset_id/cases/import", r.evaluationHandler.ImportEvaluationCases)
+				evaluations.PUT("/datasets/:dataset_id/cases/:case_id", r.evaluationHandler.UpdateEvaluationCase)
+				evaluations.DELETE("/datasets/:dataset_id/cases/:case_id", r.evaluationHandler.DeleteEvaluationCase)
+				evaluations.GET("/datasets/:dataset_id/runs", r.evaluationHandler.ListEvaluationRuns)
+				evaluations.POST("/datasets/:dataset_id/runs", r.evaluationHandler.StartEvaluationRun)
+				evaluations.GET("/runs/:run_id", r.evaluationHandler.GetEvaluationRun)
+				evaluations.POST("/runs/:run_id/cancel", r.evaluationHandler.CancelEvaluationRun)
+				evaluations.DELETE("/runs/:run_id", r.evaluationHandler.DeleteEvaluationRun)
+				evaluations.GET("/runs/:run_id/results", r.evaluationHandler.GetEvaluationRunResults)
+				evaluations.GET("/runs/:run_id/recommendations", r.evaluationHandler.GetEvaluationRecommendations)
 			}
 
 			files := v1.Group("/files", ToggleFile())

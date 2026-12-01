@@ -300,6 +300,10 @@ func autoMigrateModels() []interface{} {
 		&entity.CompilationTemplateGroup{},
 		// mode 8 session -> Codex thread mapping (runtime table; see codexagent).
 		&entity.CodexThreadMap{},
+		&entity.EvaluationDataset{},
+		&entity.EvaluationCase{},
+		&entity.EvaluationRun{},
+		&entity.EvaluationResult{},
 	}
 	dataModels = append(dataModels, permissionDataModelsEE()...)
 	dataModels = append(dataModels, billingDataModelsEE()...)

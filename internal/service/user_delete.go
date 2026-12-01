@@ -451,8 +451,29 @@ func (data *userDeletionData) deleteDatabaseRows(ctx context.Context, tx *gorm.D
 		}
 		return nil
 	}
-	if err := deleteEvaluationsEE(ctx, tx, userID, data.ownedTenantID, result); err != nil {
-		return err
+	if data.ownedTenantID != "" {
+		evalDatasetIDs, err := selectIDs(&entity.EvaluationDataset{}, "tenant_id = ?", data.ownedTenantID)
+		if err != nil {
+			return fmt.Errorf("select evaluation datasets: %w", err)
+		}
+		if len(evalDatasetIDs) > 0 {
+			evalRunIDs, err := selectIDs(&entity.EvaluationRun{}, "dataset_id IN ?", evalDatasetIDs)
+			if err != nil {
+				return fmt.Errorf("select evaluation runs: %w", err)
+			}
+			if err := removeIDs("evaluation results", &entity.EvaluationResult{}, "run_id", evalRunIDs); err != nil {
+				return err
+			}
+			if err := removeIDs("evaluation runs", &entity.EvaluationRun{}, "id", evalRunIDs); err != nil {
+				return err
+			}
+			if err := removeIDs("evaluation cases", &entity.EvaluationCase{}, "dataset_id", evalDatasetIDs); err != nil {
+				return err
+			}
+			if err := removeIDs("evaluation datasets", &entity.EvaluationDataset{}, "id", evalDatasetIDs); err != nil {
+				return err
+			}
+		}
 	}
 	owner := data.ownedTenantID
 	var chatIDs, canvasIDs, conversationIDs, apiConversationIDs []string

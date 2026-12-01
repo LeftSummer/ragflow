@@ -1,6 +1,7 @@
 import { Routes } from '@/routes';
 import {
   LucideBoxes,
+  LucideFlaskConical,
   LucideHome,
   LucideLibrary,
   LucideMessagesSquare,
@@ -23,6 +24,7 @@ export enum NavItemKey {
   Context = 'context',
   Application = 'application',
   Studio = 'studio',
+  Evaluation = 'evaluation',
   Library = 'library',
   Integrations = 'integrations',
   Team = 'team',
@@ -72,6 +74,13 @@ export const NavItems: NavItem[] = [
       Routes.AgentLogPage,
       Routes.CompilationTemplatesEditNext,
     ],
+  },
+  {
+    key: NavItemKey.Evaluation,
+    path: Routes.Evaluations,
+    labelKey: 'header.evaluations',
+    icon: LucideFlaskConical,
+    activeAliases: [Routes.Evaluation],
   },
   {
     key: NavItemKey.Library,

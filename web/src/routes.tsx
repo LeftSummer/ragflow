@@ -37,6 +37,8 @@ export enum Routes {
   AgentExplore = `${Routes.Agent}/:id/explore`,
   AgentSetting = `${Routes.Agent}/:id/setting`,
   Memories = '/memories',
+  Evaluations = '/evaluations',
+  Evaluation = '/evaluation',
   Memory = '/memory',
   MemoryMessage = '/memory-message',
   MemorySetting = '/memory-setting',
@@ -317,6 +319,14 @@ const routeConfigOptions = [
         path: Routes.AgentTemplates,
         layout: false,
         Component: () => import('@/pages/agents/agent-templates'),
+      },
+      {
+        path: Routes.Evaluations,
+        Component: () => import('@/pages/evaluations'),
+      },
+      {
+        path: `${Routes.Evaluation}/:id`,
+        Component: () => import('@/pages/evaluation'),
       },
       {
         path: `${Routes.Memory}`,

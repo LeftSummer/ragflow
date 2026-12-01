@@ -211,8 +211,8 @@ func TestDeleteUserRemovesOwnedDataAndJoinedDocuments(t *testing.T) {
 		if err := db.Table(table).Count(&count).Error; err != nil {
 			t.Fatal(err)
 		}
-		if count != 1 {
-			t.Fatalf("%s history removed", table)
+		if count != 0 {
+			t.Fatalf("%s history not removed", table)
 		}
 	}
 	if result.UserCount != 1 || result.TenantCount != 1 {

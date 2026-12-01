@@ -452,6 +452,39 @@ const apiEndpoints = {
   getRelatedQuestionsShare: `${restAPIv1}/searchbots/related-questions`,
   retrievalTestShare: `${restAPIv1}/searchbots/retrieval`,
 
+  // evaluation
+  listEvaluationDatasets: `${restAPIv1}/evaluations/datasets`,
+  createEvaluationDataset: `${restAPIv1}/evaluations/datasets`,
+  getEvaluationDataset: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}`,
+  updateEvaluationDataset: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}`,
+  deleteEvaluationDataset: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}`,
+  listEvaluationCases: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/cases`,
+  addEvaluationCase: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/cases`,
+  importEvaluationCases: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/cases/import`,
+  updateEvaluationCase: (datasetId: string, caseId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/cases/${caseId}`,
+  deleteEvaluationCase: (datasetId: string, caseId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/cases/${caseId}`,
+  listEvaluationRuns: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/runs`,
+  startEvaluationRun: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/runs`,
+  getEvaluationRun: (runId: string) => `${restAPIv1}/evaluations/runs/${runId}`,
+  cancelEvaluationRun: (runId: string) =>
+    `${restAPIv1}/evaluations/runs/${runId}/cancel`,
+  deleteEvaluationRun: (runId: string) =>
+    `${restAPIv1}/evaluations/runs/${runId}`,
+  getEvaluationRunResults: (runId: string) =>
+    `${restAPIv1}/evaluations/runs/${runId}/results`,
+  getEvaluationRecommendations: (runId: string) =>
+    `${restAPIv1}/evaluations/runs/${runId}/recommendations`,
+
   // memory
   createMemory: `${restAPIv1}/memories`,
   getMemoryList: `${restAPIv1}/memories`,

@@ -339,7 +339,7 @@ the fields they display.
 | Resource table | Owner source |
 |----------------|--------------|
 | `chat_channel`, `compilation_template_group`, `compilation_template`, `connector`, `dialog`, `memory`, `mcp_server`, `skill_spaces` | `tenant_id` |
-| `file`, `knowledgebase`, `search` | `created_by`; if empty, `tenant_id` |
+| `evaluation_datasets`, `file`, `knowledgebase`, `search` | `created_by`; if empty, `tenant_id` |
 | `document` | `created_by` |
 
 Tables that do not exist are skipped. If a listed table exists but its `user_id` or owner-source column is missing after `AutoMigrate`, the migration stops with an error. When the source values are empty, the resulting `user_id` remains empty.
@@ -429,6 +429,7 @@ These steps are not gated by the version marker. They use schema or data checks 
 | `knowledgebase` | Adds `pipeline_version_id varchar(32) NULL` (dataflow canvas version binding; design section 5/B4). |
 | `document` | Adds `pipeline_version_id varchar(32) NULL` (inherits the dataset pinned version at upload; design section 5). |
 | `user_canvas_version` | Adds `alias varchar(255) NULL` (free-text version alias for the version list filter; design A2/F1). |
+| `evaluation_datasets`, `evaluation_cases`, `evaluation_runs`, `evaluation_results` | Created by `AutoMigrate` for the evaluation feature (no version-gated step). The model-id normalization stage registers `evaluation_runs.config_snapshot` as a JSON column to scan. |
 
 `migrateColumnWidths` performs the width changes above. It reads
 `ColumnTypes().Length()` and only issues `ALTER COLUMN` when the current width is
