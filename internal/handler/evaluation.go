@@ -392,6 +392,31 @@ func (h *EvaluationHandler) DeleteEvaluationCase(c *gin.Context) {
 	common.RespondSuccess(c, nil, "success")
 }
 
+// ResolveEvaluationReferences resolve ground-truth ids into readable names and previews
+// @Summary Resolve Evaluation References
+// @Description Map relevant document and chunk ids of a dataset to document names and chunk content previews
+// @Tags evaluation
+// @Produce json
+// @Param dataset_id path string true "evaluation dataset id"
+// @Param doc_ids query string false "comma-separated document ids"
+// @Param chunk_ids query string false "comma-separated chunk ids"
+// @Router /api/v1/evaluations/datasets/{dataset_id}/references [get]
+func (h *EvaluationHandler) ResolveEvaluationReferences(c *gin.Context) {
+	datasetID, ok := evaluationDatasetID(c)
+	if !ok {
+		return
+	}
+	docIDs := queryStringList(c, "doc_ids")
+	chunkIDs := queryStringList(c, "chunk_ids")
+	ctx := c.Request.Context()
+	refs, err := h.evaluationService.ResolveReferences(ctx, datasetID, docIDs, chunkIDs)
+	if err != nil {
+		respondEvaluationError(c, err)
+		return
+	}
+	common.RespondSuccess(c, refs, "success")
+}
+
 // ListEvaluationRuns list runs of an evaluation dataset
 // @Summary List Evaluation Runs
 // @Description Get evaluation runs for one dataset, newest first (optionally paginated)

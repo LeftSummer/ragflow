@@ -4,6 +4,9 @@ import {
   IEvaluationCase,
   IEvaluationDataset,
   IEvaluationRecommendation,
+  IEvaluationReferenceChunk,
+  IEvaluationReferenceDocument,
+  IEvaluationReferences,
   IEvaluationResult,
   IEvaluationRun,
 } from '@/interfaces/database/evaluation';
@@ -28,6 +31,61 @@ export const EvaluationKeys = {
   Recommendations: (runId?: string) =>
     ['evaluationRecommendations', runId] as const,
   Assistants: (keywords = '') => ['evaluationAssistants', keywords] as const,
+  References: (datasetId?: string, docKey = '', chunkKey = '') =>
+    ['evaluationReferences', datasetId, docKey, chunkKey] as const,
+};
+
+const EmptyReferenceDocuments: Record<string, IEvaluationReferenceDocument> =
+  {};
+const EmptyReferenceChunks: Record<string, IEvaluationReferenceChunk> = {};
+
+const buildEvaluationIdKey = (ids?: string[]) =>
+  ids && ids.length ? Array.from(new Set(ids)).sort().join(',') : '';
+
+// Maps stored ground-truth ids to names/content previews for the case editor
+// and the cases table. Ids the backend cannot resolve (deleted, or outside the
+// dataset's knowledge bases) are simply absent; callers fall back to the raw id.
+export const useResolveEvaluationReferences = (
+  datasetId?: string,
+  docIds?: string[],
+  chunkIds?: string[],
+) => {
+  const docKey = buildEvaluationIdKey(docIds);
+  const chunkKey = buildEvaluationIdKey(chunkIds);
+  const { data, isLoading } = useQuery({
+    queryKey: EvaluationKeys.References(datasetId, docKey, chunkKey),
+    enabled: !!datasetId && Boolean(docKey || chunkKey),
+    queryFn: async () => {
+      const { data: response } =
+        await evaluationService.getEvaluationReferences(
+          {
+            datasetId,
+            params: {
+              doc_ids: docKey || undefined,
+              chunk_ids: chunkKey || undefined,
+            },
+          },
+          true,
+        );
+      if (response.code !== 0) {
+        throw new Error(response.message);
+      }
+      const refs: IEvaluationReferences = response.data;
+      return {
+        documents: Object.fromEntries(
+          refs.documents.map((document) => [document.id, document]),
+        ),
+        chunks: Object.fromEntries(
+          refs.chunks.map((chunk) => [chunk.id, chunk]),
+        ),
+      };
+    },
+  });
+  return {
+    documents: data?.documents ?? EmptyReferenceDocuments,
+    chunks: data?.chunks ?? EmptyReferenceChunks,
+    loading: isLoading,
+  };
 };
 
 export const useFetchEvaluationAssistants = (keywords = '', enabled = true) => {

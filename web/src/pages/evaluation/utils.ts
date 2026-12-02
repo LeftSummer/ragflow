@@ -60,6 +60,12 @@ export const normalizeIds = (value?: string) => {
 
 export const normalizeChunkIds = normalizeIds;
 
+export const shortId = (id: string) =>
+  id.length > 8 ? `${id.slice(0, 8)}…` : id;
+
+export const previewChunkContent = (content: string) =>
+  content.replace(/\s+/g, ' ').trim().slice(0, 40);
+
 export const parseCaseMetadata = (
   value?: string,
 ): { value?: Record<string, unknown>; valid: boolean } => {

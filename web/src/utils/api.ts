@@ -499,6 +499,8 @@ const apiEndpoints = {
     `${restAPIv1}/evaluations/datasets/${datasetId}/cases`,
   importEvaluationCases: (datasetId: string) =>
     `${restAPIv1}/evaluations/datasets/${datasetId}/cases/import`,
+  evaluationReferences: (datasetId: string) =>
+    `${restAPIv1}/evaluations/datasets/${datasetId}/references`,
   updateEvaluationCase: (datasetId: string, caseId: string) =>
     `${restAPIv1}/evaluations/datasets/${datasetId}/cases/${caseId}`,
   deleteEvaluationCase: (datasetId: string, caseId: string) =>

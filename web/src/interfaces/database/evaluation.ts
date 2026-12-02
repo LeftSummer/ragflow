@@ -10,6 +10,24 @@ export interface IEvaluationDataset {
   status: number;
 }
 
+export interface IEvaluationReferenceDocument {
+  id: string;
+  name: string;
+  kb_id: string;
+}
+
+export interface IEvaluationReferenceChunk {
+  id: string;
+  content: string;
+  document_id: string;
+  document_name: string;
+}
+
+export interface IEvaluationReferences {
+  documents: IEvaluationReferenceDocument[];
+  chunks: IEvaluationReferenceChunk[];
+}
+
 export interface IEvaluationCase {
   id: string;
   dataset_id: string;

@@ -28,7 +28,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useDeleteEvaluationCase } from '@/hooks/use-evaluation-request';
+import {
+  useDeleteEvaluationCase,
+  useResolveEvaluationReferences,
+} from '@/hooks/use-evaluation-request';
 import type { IEvaluationCase } from '@/interfaces/database/evaluation';
 import { Download, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -40,7 +43,12 @@ import {
   EvaluationLoading,
 } from './feedback';
 import { ImportCasesDialog } from './import-cases-dialog';
-import { buildEvaluationCsv, formatCaseMetadata } from '../utils';
+import {
+  buildEvaluationCsv,
+  formatCaseMetadata,
+  previewChunkContent,
+  shortId,
+} from '../utils';
 
 type Props = {
   datasetId: string;
@@ -50,6 +58,8 @@ type Props = {
   error: unknown;
   refetch: () => void;
 };
+
+const ReferenceResolveCap = 500;
 
 export function CasesPanel({
   datasetId,
@@ -69,21 +79,79 @@ export function CasesPanel({
   const { mutate: deleteCase, isPending: deleting } =
     useDeleteEvaluationCase(datasetId);
 
+  const { docIds, chunkIds } = useMemo(() => {
+    const docIdSet = new Set<string>();
+    const chunkIdSet = new Set<string>();
+    for (const item of cases) {
+      for (const id of item.relevant_doc_ids ?? []) {
+        if (docIdSet.size < ReferenceResolveCap) docIdSet.add(id);
+      }
+      for (const id of item.relevant_chunk_ids ?? []) {
+        if (chunkIdSet.size < ReferenceResolveCap) chunkIdSet.add(id);
+      }
+      if (
+        docIdSet.size >= ReferenceResolveCap &&
+        chunkIdSet.size >= ReferenceResolveCap
+      ) {
+        break;
+      }
+    }
+    return {
+      docIds: Array.from(docIdSet),
+      chunkIds: Array.from(chunkIdSet),
+    };
+  }, [cases]);
+  const { documents: referenceDocs, chunks: referenceChunks } =
+    useResolveEvaluationReferences(datasetId, docIds, chunkIds);
+
+  const docLabel = useCallback(
+    (id: string) => referenceDocs[id]?.name ?? shortId(id),
+    [referenceDocs],
+  );
+  const chunkLabel = useCallback(
+    (id: string) => {
+      const chunk = referenceChunks[id];
+      if (!chunk) return shortId(id);
+      const preview = previewChunkContent(chunk.content);
+      const source = chunk.document_name || chunk.document_id;
+      return source
+        ? `${source}: ${preview || shortId(id)}`
+        : preview || shortId(id);
+    },
+    [referenceChunks],
+  );
+  const tooltipLines = useCallback(
+    (labels: string[]) => {
+      const shown = labels.slice(0, 6);
+      if (labels.length > shown.length) {
+        shown.push(
+          t('evaluation.moreRows', { count: labels.length - shown.length }),
+        );
+      }
+      return shown.join('\n');
+    },
+    [t],
+  );
+
   const filteredCases = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     if (!keyword) return cases;
-    return cases.filter((item) =>
-      [
+    return cases.filter((item) => {
+      const docIdsOfCase = item.relevant_doc_ids ?? [];
+      const chunkIdsOfCase = item.relevant_chunk_ids ?? [];
+      return [
         item.question,
         item.reference_answer,
-        ...(item.relevant_doc_ids ?? []),
-        ...(item.relevant_chunk_ids ?? []),
+        ...docIdsOfCase,
+        ...docIdsOfCase.map(docLabel),
+        ...chunkIdsOfCase,
+        ...chunkIdsOfCase.map(chunkLabel),
         formatCaseMetadata(item.case_metadata),
       ]
         .filter(Boolean)
-        .some((value) => value!.toLowerCase().includes(keyword)),
-    );
-  }, [cases, search]);
+        .some((value) => value!.toLowerCase().includes(keyword));
+    });
+  }, [cases, chunkLabel, docLabel, search]);
 
   const currentPage = Math.min(
     pagination.current,
@@ -230,10 +298,10 @@ export function CasesPanel({
                       {t('evaluation.referenceAnswer')}
                     </TableHead>
                     <TableHead className="w-[16%]">
-                      {t('evaluation.relevantDocIds')}
+                      {t('evaluation.relevantDocs')}
                     </TableHead>
                     <TableHead className="w-[16%]">
-                      {t('evaluation.relevantChunkIds')}
+                      {t('evaluation.relevantChunks')}
                     </TableHead>
                     <TableHead className="w-24">
                       <span className="sr-only">{t('evaluation.actions')}</span>
@@ -308,11 +376,11 @@ export function CasesPanel({
                           {item.relevant_doc_ids?.length ? (
                             <TruncatedText
                               className="truncate text-xs text-text-secondary"
-                              tooltip={item.relevant_doc_ids.join(', ')}
+                              tooltip={tooltipLines(
+                                item.relevant_doc_ids.map(docLabel),
+                              )}
                             >
-                              {t('evaluation.docIdsValue', {
-                                count: item.relevant_doc_ids.length,
-                              })}
+                              {item.relevant_doc_ids.map(docLabel).join(', ')}
                             </TruncatedText>
                           ) : (
                             <span className="text-text-disabled">
@@ -324,7 +392,9 @@ export function CasesPanel({
                           {item.relevant_chunk_ids?.length ? (
                             <TruncatedText
                               className="truncate text-xs text-text-secondary"
-                              tooltip={item.relevant_chunk_ids.join(', ')}
+                              tooltip={tooltipLines(
+                                item.relevant_chunk_ids.map(chunkLabel),
+                              )}
                             >
                               {t('evaluation.chunkIdsValue', {
                                 count: item.relevant_chunk_ids.length,

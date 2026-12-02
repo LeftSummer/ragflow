@@ -21,12 +21,16 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 )
@@ -577,5 +581,112 @@ func TestEvaluationTenantFallsBackToUser(t *testing.T) {
 	}
 	if _, err := svc.GetDataset(ctx, datasetID); err != nil {
 		t.Fatalf("GetDataset with empty session tenant: %v", err)
+	}
+}
+
+type fakeEvaluationSearchEngine struct {
+	engine.DocEngine
+	search func(ctx context.Context, req *types.SearchRequest) (*types.SearchResult, error)
+}
+
+func (e *fakeEvaluationSearchEngine) Search(ctx context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+	return e.search(ctx, req)
+}
+
+func TestEvaluationResolveReferences(t *testing.T) {
+	setupEvaluationServiceTestDB(t)
+	if err := dao.DB.AutoMigrate(&entity.Document{}); err != nil {
+		t.Fatalf("migrate documents: %v", err)
+	}
+	ctx := serviceTestContext(t, "user-1", "tenant-1")
+	createEvaluationTestKB(t, "kb-1", "tenant-1", true)
+	createEvaluationTestKB(t, "kb-2", "tenant-1", true)
+	svc := newEvaluationTestService(t, &fakeEvalPipeline{})
+
+	datasetID, err := svc.CreateDataset(ctx, "ds", "", []string{"kb-1"})
+	if err != nil {
+		t.Fatalf("CreateDataset: %v", err)
+	}
+
+	named := "Alpha manual.pdf"
+	empty := ""
+	docs := []entity.Document{
+		{ID: "doc-1", KbID: "kb-1", Name: &named, Type: "file", CreatedBy: "user-1", ParserConfig: entity.JSONMap{}},
+		{ID: "doc-2", KbID: "kb-2", Name: &empty, Type: "file", CreatedBy: "user-1", ParserConfig: entity.JSONMap{}},
+		{ID: "doc-3", KbID: "kb-1", Type: "file", CreatedBy: "user-1", ParserConfig: entity.JSONMap{}},
+	}
+	for i := range docs {
+		if err := dao.DB.Create(&docs[i]).Error; err != nil {
+			t.Fatalf("create document %s: %v", docs[i].ID, err)
+		}
+	}
+
+	// Document resolution stays scoped to the dataset knowledge bases; the
+	// unnamed document falls back to its id.
+	refs, err := svc.ResolveReferences(ctx, datasetID, []string{"doc-1", "doc-2", "doc-3", " "}, nil)
+	if err != nil {
+		t.Fatalf("ResolveReferences docs: %v", err)
+	}
+	if len(refs.Documents) != 2 {
+		t.Fatalf("documents = %+v, want doc-1 and doc-3", refs.Documents)
+	}
+	byID := make(map[string]EvaluationReferenceDocument, len(refs.Documents))
+	for _, doc := range refs.Documents {
+		byID[doc.ID] = doc
+	}
+	if byID["doc-1"].Name != named || byID["doc-1"].KbID != "kb-1" {
+		t.Fatalf("doc-1 = %+v", byID["doc-1"])
+	}
+	if byID["doc-3"].Name != "doc-3" {
+		t.Fatalf("unnamed doc-3 = %+v, want id fallback", byID["doc-3"])
+	}
+
+	long := strings.Repeat("内", 400)
+	var captured *types.SearchRequest
+	svc.docEngine = &fakeEvaluationSearchEngine{search: func(_ context.Context, req *types.SearchRequest) (*types.SearchResult, error) {
+		captured = req
+		return &types.SearchResult{Chunks: []map[string]interface{}{
+			{"id": "chunk-1", "content_with_weight": long, "doc_id": "doc-1", "docnm_kwd": "Alpha manual.pdf"},
+			{"chunk_id": "chunk-2", "content": "short body", "document_id": "doc-3", "docnm": []interface{}{"Beta"}},
+			{"content": "no id row"},
+		}}, nil
+	}}
+	refs, err = svc.ResolveReferences(ctx, datasetID, nil, []string{"chunk-1", "chunk-2", "chunk-1"})
+	if err != nil {
+		t.Fatalf("ResolveReferences chunks: %v", err)
+	}
+	if captured == nil {
+		t.Fatal("engine search was not called")
+	}
+	if captured.Limit != 2 || !captured.IncludeUnavailable {
+		t.Fatalf("search request = %+v, want deduped limit 2 with unavailable chunks", captured)
+	}
+	if strings.Join(captured.KbIDs, ",") != "kb-1" {
+		t.Fatalf("search kb scope = %v", captured.KbIDs)
+	}
+	if ids, ok := captured.Filter["id"].([]string); !ok || strings.Join(ids, ",") != "chunk-1,chunk-2" {
+		t.Fatalf("search id filter = %#v", captured.Filter["id"])
+	}
+	if len(refs.Chunks) != 2 {
+		t.Fatalf("chunks = %+v", refs.Chunks)
+	}
+	if utf8.RuneCountInString(refs.Chunks[0].Content) != evaluationReferencePreviewRunes {
+		t.Fatalf("chunk-1 content not truncated: %d runes", utf8.RuneCountInString(refs.Chunks[0].Content))
+	}
+	if refs.Chunks[1].ID != "chunk-2" || refs.Chunks[1].DocumentID != "doc-3" || refs.Chunks[1].DocumentName != "Beta" || refs.Chunks[1].Content != "short body" {
+		t.Fatalf("chunk-2 = %+v", refs.Chunks[1])
+	}
+
+	tooMany := make([]string, maxEvaluationReferenceIDs+1)
+	for i := range tooMany {
+		tooMany[i] = "id-" + string(rune('a'+i%26)) + strconv.Itoa(i)
+	}
+	if _, err := svc.ResolveReferences(ctx, datasetID, tooMany, nil); !errors.Is(err, ErrEvaluationArgument) {
+		t.Fatalf("oversized doc list error = %v, want argument error", err)
+	}
+
+	// Ids of a dataset the caller cannot see never resolve.
+	if _, err := svc.ResolveReferences(ctx, "missing-dataset", []string{"doc-1"}, nil); !errors.Is(err, ErrEvaluationDatasetNotFound) {
+		t.Fatalf("foreign dataset error = %v, want not found", err)
 	}
 }

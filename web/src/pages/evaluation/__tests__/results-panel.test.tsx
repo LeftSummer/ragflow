@@ -12,6 +12,7 @@ jest.mock('@/hooks/use-evaluation-request', () => ({
   useFetchEvaluationRecommendations: () => mockRecommendationsQuery,
   useCancelEvaluationRun: () => ({ mutate: jest.fn(), isPending: false }),
   useDeleteEvaluationRun: () => ({ mutate: jest.fn(), isPending: false }),
+  useJudgeEvaluationRun: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 
 jest.mock('react-i18next', () => ({

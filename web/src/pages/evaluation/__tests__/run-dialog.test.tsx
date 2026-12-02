@@ -26,6 +26,16 @@ jest.mock('@/hooks/use-evaluation-request', () => {
 
 jest.mock('@/routes', () => ({ Routes: { Chat: '/chat' } }));
 
+// jsdom lacks ResizeObserver, which Radix size-aware primitives such as the
+// judge-model select rely on.
+beforeAll(() => {
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
   initReactI18next: { type: '3rdParty', init: jest.fn() },
@@ -98,7 +108,7 @@ it('starts the selected assistant with an optional run name', async () => {
 
   await waitFor(() =>
     expect(mockStart).toHaveBeenCalledWith(
-      { dialog_id: 'chat-2', name: 'Regression pass' },
+      { dialog_id: 'chat-2', name: 'Regression pass', enable_judge: false },
       expect.any(Object),
     ),
   );

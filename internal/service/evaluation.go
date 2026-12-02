@@ -31,6 +31,8 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
+	"ragflow/internal/engine"
+	"ragflow/internal/engine/types"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
 )
@@ -73,6 +75,9 @@ type EvaluationService struct {
 	chatDAO           *dao.ChatSessionDAO
 	pipeline          evaluationChatRunner
 	judge             evaluationJudgeRunner
+	// docEngine, when set, overrides the global engine returned by engine.Get()
+	// for reference resolution. Tests inject a fake here; production leaves it nil.
+	docEngine engine.DocEngine
 	instanceID        string
 	caseTimeout       time.Duration
 	heartbeatInterval time.Duration
@@ -489,6 +494,158 @@ func (s *EvaluationService) DeleteCase(ctx context.Context, datasetID, caseID st
 		return fmt.Errorf("%w: test case not found", ErrEvaluationArgument)
 	}
 	return nil
+}
+
+// maxEvaluationReferenceIDs bounds one resolve call so a crafted request cannot
+// force an unbounded terms query against the document engine.
+const maxEvaluationReferenceIDs = 500
+
+// evaluationReferencePreviewRunes caps the chunk content returned to pickers.
+const evaluationReferencePreviewRunes = 300
+
+// EvaluationReferenceDocument names one ground-truth document.
+type EvaluationReferenceDocument struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	KbID string `json:"kb_id"`
+}
+
+// EvaluationReferenceChunk previews one ground-truth chunk.
+type EvaluationReferenceChunk struct {
+	ID           string `json:"id"`
+	Content      string `json:"content"`
+	DocumentID   string `json:"document_id"`
+	DocumentName string `json:"document_name"`
+}
+
+// EvaluationReferences resolves ground-truth ids into readable display data.
+type EvaluationReferences struct {
+	Documents []EvaluationReferenceDocument `json:"documents"`
+	Chunks    []EvaluationReferenceChunk    `json:"chunks"`
+}
+
+func dedupeEvaluationIDs(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out
+}
+
+func firstChunkString(chunk map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		switch value := chunk[key].(type) {
+		case string:
+			if value != "" {
+				return value
+			}
+		case []string:
+			if len(value) > 0 {
+				return value[0]
+			}
+		case []interface{}:
+			if len(value) > 0 {
+				if str, ok := value[0].(string); ok && str != "" {
+					return str
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// ResolveReferences maps relevant document and chunk ids of a tenant-visible
+// dataset to names and content previews for the case editor. Ids outside the
+// dataset's knowledge bases (or already deleted) are simply absent from the
+// response; callers fall back to showing the raw id.
+func (s *EvaluationService) ResolveReferences(ctx context.Context, datasetID string, docIDs, chunkIDs []string) (*EvaluationReferences, error) {
+	dataset, err := s.GetDataset(ctx, datasetID)
+	if err != nil {
+		return nil, err
+	}
+	docIDs = dedupeEvaluationIDs(docIDs)
+	chunkIDs = dedupeEvaluationIDs(chunkIDs)
+	if len(docIDs) > maxEvaluationReferenceIDs || len(chunkIDs) > maxEvaluationReferenceIDs {
+		return nil, fmt.Errorf("%w: at most %d ids per resolve call", ErrEvaluationArgument, maxEvaluationReferenceIDs)
+	}
+	refs := &EvaluationReferences{
+		Documents: make([]EvaluationReferenceDocument, 0, len(docIDs)),
+		Chunks:    make([]EvaluationReferenceChunk, 0, len(chunkIDs)),
+	}
+	kbIDs := fromJSONSlice(dataset.KbIDs)
+	if len(kbIDs) == 0 {
+		return refs, nil
+	}
+
+	if len(docIDs) > 0 {
+		var documents []entity.Document
+		if err := dao.DB.WithContext(ctx).
+			Where("id IN ? AND kb_id IN ?", docIDs, kbIDs).
+			Find(&documents).Error; err != nil {
+			return nil, err
+		}
+		for _, document := range documents {
+			name := document.ID
+			if document.Name != nil && *document.Name != "" {
+				name = *document.Name
+			}
+			refs.Documents = append(refs.Documents, EvaluationReferenceDocument{
+				ID:   document.ID,
+				Name: name,
+				KbID: document.KbID,
+			})
+		}
+	}
+
+	if len(chunkIDs) == 0 {
+		return refs, nil
+	}
+	docEngine := s.docEngine
+	if docEngine == nil {
+		docEngine = engine.Get()
+	}
+	if docEngine == nil {
+		return nil, fmt.Errorf("document engine is not initialized")
+	}
+	searchResp, err := docEngine.Search(ctx, &types.SearchRequest{
+		IndexNames: []string{fmt.Sprintf("ragflow_%s", dataset.TenantID)},
+		KbIDs:      kbIDs,
+		Filter:     map[string]interface{}{"id": chunkIDs},
+		Limit:      len(chunkIDs),
+		// Ground truth may reference chunks the user switched off; the picker
+		// still has to name them.
+		IncludeUnavailable: true,
+		SelectFields:       []string{"id", "content_with_weight", "doc_id", "docnm_kwd"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, chunk := range searchResp.Chunks {
+		id := chunkID(chunk)
+		if id == "" {
+			continue
+		}
+		content := firstChunkString(chunk, "content_with_weight", "content")
+		if runeCount := utf8.RuneCountInString(content); runeCount > evaluationReferencePreviewRunes {
+			content = string([]rune(content)[:evaluationReferencePreviewRunes])
+		}
+		refs.Chunks = append(refs.Chunks, EvaluationReferenceChunk{
+			ID:           id,
+			Content:      content,
+			DocumentID:   chunkDocID(chunk),
+			DocumentName: firstChunkString(chunk, "docnm_kwd", "docnm"),
+		})
+	}
+	return refs, nil
 }
 
 // ListRuns returns all runs of a dataset, newest first.

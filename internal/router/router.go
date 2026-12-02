@@ -438,6 +438,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				evaluations.GET("/datasets/:dataset_id/cases", r.evaluationHandler.ListEvaluationCases)
 				evaluations.POST("/datasets/:dataset_id/cases", r.evaluationHandler.AddEvaluationCase)
 				evaluations.POST("/datasets/:dataset_id/cases/import", r.evaluationHandler.ImportEvaluationCases)
+				evaluations.GET("/datasets/:dataset_id/references", r.evaluationHandler.ResolveEvaluationReferences)
 				evaluations.PUT("/datasets/:dataset_id/cases/:case_id", r.evaluationHandler.UpdateEvaluationCase)
 				evaluations.DELETE("/datasets/:dataset_id/cases/:case_id", r.evaluationHandler.DeleteEvaluationCase)
 				evaluations.GET("/datasets/:dataset_id/runs", r.evaluationHandler.ListEvaluationRuns)

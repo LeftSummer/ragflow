@@ -49,6 +49,11 @@ const methods = {
       api.importEvaluationCases(param.datasetId),
     method: 'post',
   },
+  getEvaluationReferences: {
+    url: (param: { datasetId: string }) =>
+      api.evaluationReferences(param.datasetId),
+    method: 'get',
+  },
   updateEvaluationCase: {
     url: (param: { datasetId: string; caseId: string }) =>
       api.updateEvaluationCase(param.datasetId, param.caseId),
