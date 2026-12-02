@@ -28,7 +28,9 @@ export default {
       descriptionMaxLength: '描述最多 {{max}} 个字符。',
       next: '下一步',
       create: '创建',
+      createdAt: '创建时间',
       edit: '编辑',
+      configuration: '配置',
       upload: '上传',
       english: '英文',
       portugueseBr: '葡萄牙语 (巴西)',
@@ -613,7 +615,6 @@ export default {
       },
       sideBar: {
         messages: '消息',
-        configuration: '配置',
       },
     },
     knowledgeList: {
@@ -631,6 +632,13 @@ export default {
       dataFlowRequired: '数据流必填',
     },
     knowledgeDetails: {
+      infoFields: {
+        name: '文件名',
+        size: '大小',
+        type: '类型',
+        create_time: '创建时间',
+        update_time: '更新时间',
+      },
       continueUpload: '继续上传',
       uploadPipelineDeletedTitle: '解析 Pipeline 不可用',
       uploadPipelineDeletedContent:
@@ -755,6 +763,40 @@ export default {
       failed: '失败',
       completed: '已完成',
       datasetLog: '知识库日志',
+      ingestionProgress: {
+        status: '状态',
+        parsing: '解析中',
+        completed: '已完成',
+        failed: '失败',
+        stopped: '已停止',
+        totalDuration: '总耗时',
+        chunks: '生成 chunk',
+        currentStage: '当前阶段',
+        progress: '处理进度',
+        elapsed: '耗时',
+        updatedAt: '更新于',
+        unavailable: '进度信息暂不可用，请查看完整日志。',
+        detailUnavailable: '详细进度暂不可用',
+        viewFullLog: '查看完整日志',
+        loadingEarlierEvents: '正在加载更早的事件…',
+        units: {
+          'page:parse': '页面解析',
+          'chunk:final': '文本切分',
+          'chunk:keywords': '关键词提取',
+          'chunk:tags': '标签提取',
+          'chunk:resume': '断点恢复',
+          'chunk:remaining': '信息补全',
+          'image:crop': '图片截图',
+          'chunk:embed': '向量化',
+          'chunk:claim': '观点抽取',
+          'batch:generate': '批次生成',
+          'batch:embed': '批次向量化',
+          'batch:map': '批量映射',
+          'job:plan': '规划任务',
+          'page:refine': '页面精炼',
+          'row:dedup': '行去重',
+        },
+      },
       created: '创建于',
       learnMore: '查看内置解析模板说明',
       builtInParserDetails: '内置解析模板说明',
@@ -762,13 +804,12 @@ export default {
       chunkMethodTab: '切片方法',
       testResults: '测试结果',
       testSetting: '测试设置',
-      retrievalTesting: '知识检索测试',
+      retrievalTesting: '检索',
       retrievalTestingDescription:
-        '进行检索测试，检查 RAGFlow 是否能够为大语言模型（LLM）恢复预期的内容。',
+        '进行检索，检查 RAGFlow 是否能够为大语言模型（LLM）恢复预期的内容。',
       Parse: '解析',
       dataset: '知识库',
-      testing: '检索测试',
-      configuration: '配置',
+      testing: '检索',
       knowledgeGraph: 'Graph',
       compilation: '编译',
       files: '个文件',
@@ -800,7 +841,7 @@ export default {
       noTestResultsForRuned: '未找到相关结果，请尝试调整查询语句或参数',
       noTestResultsForNotRuned: '尚未运行测试，结果会显示在这里',
       testingDescription:
-        '请完成召回测试：确保你的配置可以从数据库召回正确的文本块。如果你调整了这里的默认设置，比如关键词相似度权重，请注意这里的改动不会被自动保存。请务必在聊天助手设置或者召回算子设置处同步更新相关设置。',
+        '请执行检索：确保你的配置可以从数据库召回正确的文本块。如果你调整了这里的默认设置，比如关键词相似度权重，请注意这里的改动不会被自动保存。请务必在聊天助手设置或者召回算子设置处同步更新相关设置。',
       similarityThreshold: '相似度阈值',
       similarityThresholdTip:
         'RAGFlow 在检索时会使用加权关键词相似度与加权向量余弦相似度的组合；选择重排序模型时，则使用加权关键词相似度与加权重排序分数的组合。此参数用于设置用户查询与文本块之间的相似度阈值。相似度分数低于此阈值的文本块将从结果中排除。默认阈值为 20，也就是说，只有混合相似度分数达到 20 或以上的文本块才会被检索。如果向量相似度权重设置为 0，则此阈值不适用。',
@@ -1262,7 +1303,6 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       addPhotosAndFiles: '添加照片和文件',
       exit: '退出',
       multipleModels: '多模型',
-      settings: '设置',
       applyModelConfigs: '在单模型对话中使用此模型及其设置',
       conversations: '会话',
       chatApps: '聊天',
@@ -1374,7 +1414,6 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       thinkingDisabled: '关闭',
       thinkingLevelNone: 'Naive',
       thinkingLevelAgentic: 'Agentic',
-      thinkingLevelAgenticDescription: '自主探索语料库',
       naiveSettings: 'Naive',
       agenticSettings: 'Agentic',
       agenticTemplate: 'Agentic 模板',
@@ -1497,6 +1536,9 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       serplyApiKeyTip:
         '选择 Serply 后，将使用 Serply 的网络搜索结果补充知识库检索。',
       serplyApiKeyMessage: '请输入 Serply API Key',
+      specstreamApiKeyTip:
+        '选择 SpecStream 后，将使用 SpecStream 的网络搜索结果补充知识库检索。',
+      specstreamApiKeyMessage: '请输入 SpecStream API Key',
       youcomApiKeyTip:
         '可选。You.com 在限速端点上无需 API Key 即可使用；填写 Key 可解除限速。',
       youcomApiKeyMessage: '可选 —— 留空则使用免费额度',
@@ -1803,6 +1845,16 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       dataSourceFieldZendeskDomain: 'Zendesk 域名',
       dataSourceFieldZendeskEmail: 'Zendesk 邮箱',
       dataSourceFieldZendeskToken: 'Zendesk 令牌',
+      dataSourceFieldMaydayClientId: '客户端 ID',
+      dataSourceFieldMaydayClientSecret: '客户端密钥',
+      dataSourceFieldMaydayBaseUrl: 'API 基础 URL',
+      dataSourceFieldMaydayTokenUrl: 'OAuth 令牌 URL',
+      dataSourceFieldMaydayCollections: '合集',
+      dataSourceFieldMaydayCollectionsTip:
+        '可选。以逗号分隔的合集 ID 或名称，包含子合集。留空则同步全部合集。',
+      dataSourceFieldMaydayLanguages: '语言',
+      dataSourceFieldMaydayLanguagesTip:
+        '可选。以逗号分隔的 Mayday 语言代码，例如 fr-fr、en-gb。留空则同步所有包含已发布文章的语言。',
       dataSourceFieldContent: '内容',
       dataSourceFieldDatabase: '数据库',
       dataSourceFieldSqlQuery: 'SQL 查询',
@@ -1970,6 +2022,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       dropboxAccessTokenTip:
         '请在 Dropbox App Console 生成 Access Token，并勾选 files.metadata.read、files.content.read、sharing.read 等必要权限。',
       jiraDescription: '接入 Jira 工作区，持续同步Issues、评论与附件。',
+      maydayDescription: '连接 Mayday 知识库，同步客户服务文章和合集。',
       jiraBaseUrlTip:
         'Jira 的 Base URL，例如：https://your-domain.atlassian.net。',
       jiraProjectKeyTip: '可选：仅同步指定的项目（如 RAG）。',
@@ -2547,7 +2600,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       skillDeleteAllDescription: '确定要删除全部 Skills 吗？此操作无法撤销。',
       skillDeleteTitle: '删除 Skill',
       skillDeleteDescription: '确定要删除该 Skill 吗？',
-      navTitle: 'PageIndex',
+      navTitle: '导航树',
       navLogTitle: '导航树日志',
       navEmpty: '暂无导航节点',
       navLoadFailed: '加载目录树失败',
@@ -2616,6 +2669,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       uploadFolderTitle: '上传文件夹',
       folder: '文件夹',
       files: '文件',
+      allFiles: '全部文件',
       name: '名称',
       uploadDate: '上传日期',
       knowledgeBase: '知识库',
@@ -2653,7 +2707,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
         '启用后，每个分块仅保留标题路径和自身内容，与上级标题紧挨着的内容将作为一个独立的块保留。',
       chunkTokenCap: '分块 Token 上限',
       chunkTokenCapTip:
-        '每个分块允许的最大 Token 数。超过上限的分块将按照句子边界（中英文句号、感叹号、问号和换行符）重新拆分。设为 0 可禁用此上限。',
+        '每个文本分块允许的最大 Token 数。超过上限的文本块将按照句子边界重新拆分，仍超限时硬切；表格和图片不参与拆分。',
       rootAsHeading: '将首个分块设为全局上下文',
       rootAsHeadingTip:
         '将首个切片设为全局标题，以确保整个文档层级结构中拥有一致的上下文信息。该功能尤其适用于首段包含关键信息的简历。',
@@ -2812,7 +2866,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
         '单次工具调用（含 MCP 工具）的超时秒数。长时间运行的工具请调大该值。',
       advancedSettings: '高级设置',
       addTools: '添加工具',
-      sysPromptDefultValue: `
+      sysPromptDefaultValue: `
 <role>
   你是一名乐于助人的助手，一名专注于为用户解决问题的 AI 助手。
   如果用户指定了特定领域，你需要在该领域展现专业性；如果没有，则以通用助手的方式工作。
@@ -2847,7 +2901,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       dialog: '对话',
       flow: '工作流',
       noMoreData: '没有更多数据了',
-      historyVersion: '历史版本',
+      historyVersion: '版本',
       version: {
         details: '版本详情',
         download: '下载',
@@ -3110,6 +3164,19 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       search1APICrawlUrl: '网页地址',
       search1APICrawlUrlTip:
         '要读取页面的完整 HTTP 或 HTTPS 地址。作为智能体工具时，由智能体提供地址。',
+      specStreamSearch: 'SpecStream',
+      specStreamSearchDescription:
+        '使用 SpecStream Search API 搜索实时网页，返回带有标题、链接和摘要的搜索结果。需要配置 API Key。',
+      specStreamApiKeyTip: '必填。请在 specstream.ai 申请 API Key。',
+      specStreamPassages: '正文片段',
+      specStreamPassagesTip:
+        '同时返回排名靠前页面中提取的正文片段，无需再单独读取页面。',
+      specStreamExtract: 'SpecStream 网页读取',
+      specStreamExtractDescription:
+        '使用 SpecStream Extract API 读取网页或文档（PDF、Word、Excel），返回标题和正文。需要配置 API Key。',
+      specStreamExtractUrl: '网页地址',
+      specStreamExtractUrlTip:
+        '要读取页面或文档的完整 HTTP 或 HTTPS 地址。作为智能体工具时，由智能体提供地址。',
       anySearchSearch: 'AnySearch',
       anySearchSearchDescription:
         '通过 AnySearch 进行网页与垂直领域搜索：通用网页结果，或金融、学术、代码、法律等垂直领域。无需 API Key 即可使用。',
@@ -3133,6 +3200,18 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       anySearchLanguage: '语言',
       anySearchLanguageTip:
         '结果的首选语言，例如 en 或 zh-CN。留空则使用 AnySearch 的默认值。作为智能体工具时，智能体可以在每次调用时选择语言。',
+      datacircle: 'Datacircle',
+      datacircleDescription:
+        '用 Datacircle 找到最好的 GTM API：列出所有 API，查看每个 API 谁最好，并搜索所有套餐。无需 API Key。',
+      datacircleApi: 'API',
+      datacircleApiTip:
+        '要列出套餐的 API，例如 Employee email 或 email-finder。与查询同时留空则列出所有 API 及其最佳套餐。作为 Agent 工具时，由 Agent 为每次调用选择 API。',
+      datacircleSort: '排序方式',
+      datacircleSortTip:
+        '评分：最好的套餐排在前面。价格：每 1,000 次价格最低的排在前面。提供商：按名称排序。作为 Agent 工具时，Agent 可以为每次调用更改排序。',
+      datacircleSortScore: '评分',
+      datacircleSortPrice: '价格',
+      datacircleSortProvider: '提供商',
       docGenerator: '文档生成器',
       docGeneratorDescription: `从 Markdown 内容生成文件。`,
       subtitle: '副标题',
@@ -3483,8 +3562,6 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       optional: '可选项',
       pasteFileLink: '粘贴文件链接',
       testRun: '试运行',
-      debugRunLimits:
-        '调试运行用于验证流程能否正常执行：PDF 仅解析前 2 页（其他格式解析全部）；若含分块节点，仅取前 3 个分块预览；若含知识编译节点，仅本地验证、不会触发知识库重建或通知。',
       template: '模板转换',
       templateDescription:
         '该组件用于排版各种组件的输出。1、支持 Jinja2 模板,会先将输入转为对象后进行模版渲染2、同时保留原使用{参数}字符串替换的方式',
@@ -3541,10 +3618,10 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       setting: '设置',
       settings: {
         agentSetting: 'Agent设置',
-        title: '标题',
+        title: '名称',
         description: '描述',
         upload: '上传',
-        photo: '照片',
+        photo: '头像',
         permissions: '权限',
         permissionsTip: '可以在这里设置团队访问权限。',
         me: '仅限自己',
@@ -3665,7 +3742,6 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       parser: 'Parser',
       parserDescription: '从文件中提取原始文本和结构以供下游处理。',
       tokenizer: 'Indexer',
-      tokenizerRequired: '请先添加索引器节点',
       nodeFormInvalid: '配置有误，请先修正',
       apiKeyRequired: '请输入 API Key',
       apiKeyMissing: '未配置 API Key，请先填写',
@@ -3709,7 +3785,7 @@ NER：使用 spaCy NER 和基于规则的关键词提取来抽取 Entities 和 R
       qAChunkerDescription: '此 Chunker 无需额外配置。',
       tableChunkerDescription: '此 Chunker 无需额外配置。',
       pageChunkerDescription: '此 Chunker 无需额外配置。',
-      extractor: 'Transformer',
+      extractor: 'Extractor',
       extractorDescription:
         '使用 LLM 从文档块（例如摘要、分类等）中提取结构化见解。',
       compiler: 'Compiler',
@@ -3748,8 +3824,6 @@ Tokenizer 会根据所选方式将内容存储为对应的数据结构。`,
       markdownImageResponseType: '图片返回形式',
       systemPromptPlaceholder:
         '请输入用于图像分析的系统提示词，若为空则使用系统缺省值',
-      exportJson: '导出 JSON',
-      viewResult: '查看结果',
       running: '运行中',
       summary: '增强上下文',
       keywords: '自动关键词',
@@ -3960,7 +4034,6 @@ Tokenizer 会根据所选方式将内容存储为对应的数据结构。`,
       copySuccess: '复制成功',
       welcomeBack: '欢迎回来',
       searchSettings: '搜索设置',
-      settings: '设置',
       name: '姓名',
       nameRequired: '请输入名称',
       avatar: '头像',
@@ -4159,7 +4232,8 @@ Tokenizer 会根据所选方式将内容存储为对应的数据结构。`,
       newUser: '新建用户',
       email: '邮箱',
       name: '名称',
-      nickname: '昵称',
+      nickname: '名称',
+      nicknameMaxLength: '名称不能超过100个字符',
       status: '状态',
       id: 'ID',
       serviceType: '服务类型',
@@ -4247,7 +4321,7 @@ Tokenizer 会根据所选方式将内容存储为对应的数据结构。`,
 
     explore: {
       title: '启动',
-      sessions: '会话列表',
+      sessions: '会话',
       newSession: '新建会话',
       newSessionLabel: '开始新对话',
       deleteSession: '删除会话',

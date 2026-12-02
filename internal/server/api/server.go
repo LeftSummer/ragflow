@@ -18,12 +18,10 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	_ "net/http/pprof"
-
 	"ragflow/internal/handler"
 	"ragflow/internal/router"
 	"ragflow/internal/service"
@@ -47,22 +45,11 @@ import (
 	"ragflow/internal/server/bootstrap"
 )
 
-func Run(ctx context.Context, serverName string, args *bootstrap.ServerArgs, services *bootstrap.AgentServices) error {
+func Run(ctx context.Context, serverName string, arguments *bootstrap.ServerArgs, agentServices *bootstrap.AgentServices) error {
 	if !kvrocks.IsEnabled() {
 		return fmt.Errorf("API requires Kvrocks for shared channel runtime status")
 	}
 
-	if err := startServer(ctx, serverName, args, services); err != nil {
-		return err
-	}
-
-	common.Info("Server exited")
-
-	return nil
-}
-
-// startServer owns the API listeners and background workers until ctx is canceled.
-func startServer(ctx context.Context, serverName string, arguments *bootstrap.ServerArgs, agentServices *bootstrap.AgentServices) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -156,7 +143,6 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	searchHandler.SetCompletionDependencies(modelFactory, askService)
 	pluginHandler := handler.NewPluginHandler(service.NewPluginService())
 	modelHandler := handler.NewModelHandler(service.NewModelProviderService())
-	fileCommitHandler := handler.NewFileCommitHandler(file.NewFileCommitService())
 
 	// Dify retrieval handler
 	retrievalService := nlp.NewRetrievalService(docEngine, documentDAO)
@@ -173,7 +159,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	pipelineHandler := handler.NewPipelineHandler()
 	compilationTemplateHandler := handler.NewCompilationTemplateHandler(service.NewCompilationTemplateService())
 	compilationTemplateGroupHandler := handler.NewCompilationTemplateGroupHandler(service.NewCompilationTemplateGroupService())
-	datasetArtifactHandler := handler.NewDatasetArtifactHandler(service.NewDatasetArtifactService(), datasetsService, file.NewFileCommitService())
+	datasetArtifactHandler := handler.NewDatasetArtifactHandler(service.NewDatasetArtifactService(), datasetsService)
 
 	evaluationService := service.NewEvaluationService()
 	if err := evaluationService.ReconcileStaleRuns(ctx, service.DefaultEvaluationRunStaleAfter); err != nil {
@@ -206,7 +192,6 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		difyRetrievalHandler,
 		pluginHandler,
 		modelHandler,
-		fileCommitHandler,
 		openaiChatHandler,
 		botHandler,
 		componentsHandler,
@@ -249,12 +234,15 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 
 	apiServerConfig := globalConfig.GetAPIServerConfig()
 
+	requestCtx, cancelRequests := newRequestContext(ctx)
+	defer cancelRequests()
+
 	// Create HTTP server with timeouts to prevent slow clients from blocking shutdown
 	addr := fmt.Sprintf(":%d", apiServerConfig.HTTPPort)
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           ginEngine,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		BaseContext:       func(net.Listener) context.Context { return requestCtx },
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		// WriteTimeout spans "request header read → response written", so it is a
@@ -276,12 +264,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	}
 	defer apiListener.Close()
 
-	serveErr := make(chan error, 2)
-	serve := func(name string, srv *http.Server, listener net.Listener) {
-		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serveErr <- fmt.Errorf("%s server failed: %w", name, err)
-		}
-	}
+	errorChannel := make(chan error, 2)
 
 	var mcpSrv *http.Server
 	var mcpCloser interface{ Close() error }
@@ -311,7 +294,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 			IdleTimeout:       120 * time.Second,
 		}
 		common.Info(fmt.Sprintf("MCP server starting on %s", mcpSrv.Addr))
-		go serve("MCP", mcpSrv, mcpListener)
+		go bootstrap.Serve("MCP", mcpSrv, mcpListener, errorChannel)
 	}
 
 	common.Info(
@@ -325,9 +308,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	common.Info(fmt.Sprintf("Server starting on port: %d", apiServerConfig.HTTPPort))
 
 	// Start server in a goroutine
-	go func() {
-		serve(serverName, srv, apiListener)
-	}()
+	go bootstrap.Serve(serverName, srv, apiListener, errorChannel)
 	// Start heartbeat reporter to admin server
 	if hb := bootstrap.StartHeartbeat(
 		common.ServerTypeAPI,
@@ -339,7 +320,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		defer hb.Stop()
 	}
 	if arguments.Ready != nil {
-		if err := arguments.Ready(); err != nil {
+		if err = arguments.Ready(); err != nil {
 			srv.Close()
 			if mcpSrv != nil {
 				mcpSrv.Close()
@@ -353,7 +334,7 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 	select {
 	case <-ctx.Done():
 		common.Info("Received shutdown signal")
-	case err := <-serveErr:
+	case err = <-errorChannel:
 		runErr = err
 		common.Error("Server failed; shutting down", err)
 	}
@@ -376,6 +357,11 @@ func startServer(ctx context.Context, serverName string, arguments *bootstrap.Se
 		}
 	}
 	evaluationService.Shutdown()
+
+	if runErr == nil {
+		common.Info("Server exited successfully")
+	}
+
 	return runErr
 }
 
